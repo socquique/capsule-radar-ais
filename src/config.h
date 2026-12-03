@@ -41,7 +41,7 @@ static const float RANGE_STEPS_NM[] = {2.0f, 5.0f, 10.0f, 20.0f, 40.0f};
 #define BRIGHTNESS_IDLE     25             // dimmed after no touch for IDLE_DIM_MS
 #define IDLE_DIM_MS         20000          // dim the screen after this long without a touch
 
-// ---------- AIS feed (aisstream.io — free, non-commercial WebSocket) ----------
+// ---------- AIS feed: aisstream.io (free, non-commercial WebSocket; closes 31 Dec 2026) ----------
 // Open ONE persistent secure WebSocket, send the subscription JSON once, then receive
 // PositionReport + ShipStaticData messages pushed in real time. See docs/DATA_SOURCE.md.
 #define AIS_HOST            "stream.aisstream.io"
@@ -52,11 +52,22 @@ static const float RANGE_STEPS_NM[] = {2.0f, 5.0f, 10.0f, 20.0f, 40.0f};
 // The API key is entered via the captive portal and stored in NVS — NEVER committed.
 // A compile-time fallback for bench testing only (leave empty for production builds):
 #define AIS_API_KEY_FALLBACK ""
-#define AIS_RECONNECT_MIN_MS  2000          // backoff floor after a disconnect/error
-#define AIS_RECONNECT_MAX_MS  30000         // backoff ceiling
+#define AIS_RECONNECT_MIN_MS  2000UL        // retry interval in the first minute without data
+#define AIS_RECONNECT_MID_MS  30000UL       // ...in the first ten minutes
+#define AIS_RECONNECT_MAX_MS  300000UL      // ...and after that
+// A TLS handshake needs two ~17 KB contiguous internal blocks. If the heap is too fragmented
+// for that, only a reboot helps. Never reboot just because the server is down.
+#define AIS_TLS_MIN_BLOCK     (20 * 1024)
+#define AIS_HEAP_REBOOT_MIN_UPTIME_MS (60UL * 60 * 1000)   // at most one such reboot an hour
 // Self-heal: aisstream can stay "connected" yet stream nothing. If no AIS message
 // arrives for this long while connected, drop + reopen the socket (re-subscribes).
 #define AIS_STALE_RECONNECT_MS (8 * 60 * 1000)
+
+// ---------- AIS feed: AIS-catcher receiver on the local network (plain HTTP) ----------
+#define AIS_RX_PORT_DEFAULT   8119          // the "Main" server of a standard AIS-catcher install
+#define AIS_RX_POLL_MS        10000UL       // one vessel list every 10 s
+#define AIS_RX_POLL_MAX_MS    60000UL       // backoff ceiling while the receiver doesn't answer
+#define AIS_RX_MAX_BODY       (1024 * 1024) // give up on a larger reply (PSRAM)
 
 // ---------- Debug ----------
 #define DEBUG_MEM           0               // 1 = print a [mem] heap/fps line every 5s on serial

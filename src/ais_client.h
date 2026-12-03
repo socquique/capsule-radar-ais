@@ -1,34 +1,56 @@
 #pragma once
-// AIS feed client — maintains ONE persistent secure WebSocket (WSS) to aisstream.io,
-// subscribes to a bounding box around home, parses PositionReport + ShipStaticData
-// messages and merges them by MMSI into a shared, mutex-guarded vessel table.
-// Replaces the aircraft project's HTTP-polling adsb_client. See docs/DATA_SOURCE.md.
+// AIS feed client: keeps the mutex-guarded vessel table, filled from one of two sources.
+//   AIS_SRC_STREAM  - aisstream.io, ONE persistent secure WebSocket (closes 31 Dec 2026)
+//   AIS_SRC_CATCHER - an AIS-catcher receiver on the local network, polled over HTTP
+// See docs/DATA_SOURCE.md.
 //
 // Lives on core 0 (ais_task). loop() must be called frequently. The render loop on
-// core 1 reads vessels via snapshot() (copies the table under the mutex).
+// core 1 reads vessels via snapshot() (copies the table under the mutex). setHome() and
+// setRange() may be called from core 1: they only leave a note for loop() to act on.
 #include <vector>
 #include <map>
 #include "ship.h"
+#include "feed_catcher.h"
+
+enum AisSource { AIS_SRC_STREAM = 0, AIS_SRC_CATCHER = 1 };
+
+enum AisFeedState {
+    AIS_FEED_NOT_SET = 0,     // no key / no receiver address yet
+    AIS_FEED_CONNECTING,
+    AIS_FEED_OK,
+    AIS_FEED_UNREACHABLE,
+    AIS_FEED_BAD_KEY,
+    AIS_FEED_LIMITED,         // told to slow down (HTTP 429)
+    AIS_FEED_BAD_REPLY,       // answered, but not with a vessel list
+};
+
+struct AisConfig {
+    int    source = AIS_SRC_STREAM;
+    String streamKey;         // aisstream API key
+    String rxAddress;         // AIS-catcher "host[:port]"
+    String rxKey;             // AIS-catcher key (optional)
+};
 
 class AisClient {
 public:
-    // apiKey: aisstream key (from NVS / captive portal). Empty key -> never connects.
-    void begin(const String& apiKey, double homeLat, double homeLon, float rangeNm);
+    void begin(const AisConfig& cfg, double homeLat, double homeLon, float rangeNm);
 
-    // Update home / range -> rebuild the bounding box and (if connected) re-subscribe.
     void setHome(double lat, double lon);
     void setRange(float rangeNm);
 
-    // Pump the WebSocket. Call often from ais_task (core 0). Handles connect +
-    // (re)subscribe + reconnect backoff (the underlying lib drives the backoff).
+    // Pump the feed. Call often from ais_task (core 0); a poll may block it for a few seconds.
     void loop();
 
     // Copy the current (non-stale) vessels into `out` under the mutex. Safe to call
     // from the render loop (core 1). Expires vessels not seen in SHIP_STALE_MS.
     void snapshot(std::vector<Ship>& out);
 
-    bool     connected() const { return _connected; }
-    uint32_t lastMsgMs() const { return _lastMsgMs; }   // 0 until the first message
+    int      source() const { return _cfg.source; }
+    bool     configured() const { return _begun; }       // has what it needs to connect
+    bool     connected() const { return _connected; }    // socket up / last poll answered
+    bool     fresh() const;                              // data arrived recently
+    const char* stateText() const;                       // short ASCII line for the UI and web page
+    uint32_t lastMsgMs() const { return _lastMsgMs; }    // 0 until the first message
     // Most recent sign of life (last message, or last connect) — for stale-feed self-heal.
     uint32_t lastActivityMs() const { return _lastMsgMs > _lastConnectMs ? _lastMsgMs : _lastConnectMs; }
     void     forceReconnect();                           // drop + reopen the WSS (re-subscribes)
@@ -39,13 +61,21 @@ private:
     void onEvent(int type, uint8_t* payload, size_t length);   // WStype_t as int
     void ingest(const char* json, size_t len);                 // parse one AIS frame
     static void eventTrampoline(int type, uint8_t* payload, size_t length);
+    void pollCatcher();
+    void area(double& lat, double& lon, float& rangeNm);        // consistent copy
 
-    String   _apiKey;
+    AisConfig _cfg;
+    catcher::Address _rx;
     double   _lat = 0, _lon = 0;
     float    _rangeNm = 10.0f;
-    bool     _connected = false;
+    volatile bool _areaChanged = false;
+    volatile bool _connected = false;
+    volatile int  _state = AIS_FEED_NOT_SET;
     bool     _begun = false;
-    uint32_t _lastMsgMs = 0;
-    uint32_t _lastConnectMs = 0;
+    volatile uint32_t _lastMsgMs = 0;
+    volatile uint32_t _lastConnectMs = 0;
+    uint32_t _downSinceMs = 0;         // WebSocket: when the feed last worked (paces reconnects)
+    uint32_t _nextPollMs = 0;
+    uint32_t _pollFails = 0;
     std::map<uint32_t, Ship> _ships;   // keyed by MMSI
 };
