@@ -5,7 +5,7 @@ Estado: propuesta, pendiente de que Quique elija. No hay código cambiado.
 ## Conclusión
 
 - **Ninguna fuente está comprobada para todo el mundo.** Gratis, sin receptor propio y con cobertura mundial demostrada no hay ninguna.
-- **Recomendación: Pelyr**, por HTTPS cada 60 s, con la clave gratuita de cada usuario. **Condición:** comprobar antes, con una clave, que hay barcos en Dénia y en el San Lorenzo. No publica su cobertura y no se puede ver sin cuenta.
+- **Recomendación: Pelyr**, por HTTPS cada 60 s, con la clave gratuita de cada usuario. Probada con clave el 3-dic: hay barcos en Dénia y en el San Lorenzo. **Condición pendiente:** que Pelyr confirme que esa cobertura sigue después del 1-ene, porque parte de sus datos parece venir de AISHub (ver «Prueba con clave»).
 - **Plan B: receptor propio con AIS-catcher** en la red local. Es la única opción que no depende de que nadie siga pagando un servidor.
 - **No elegir Open Waters como fuente única**, aunque sea el cambio más fácil: pierde AISHub antes del 1-ene y aisstream el 31-dic.
 
@@ -22,7 +22,7 @@ Estado: propuesta, pendiente de que Quique elija. No hay código cambiado.
 
 | Fuente | Gratis | Receptor propio | Zona | Consulta y frecuencia | Nav / tipo / clase B | Veredicto |
 |---|---|---|---|---|---|---|
-| **Pelyr** (Dr. Zürner GmbH, Austria) | Sí, no comercial, con cuenta | No | Sin publicar | Caja. HTTPS 2/min por cuenta, hasta 1.000 barcos; o WebSocket | Sí / sí / sí | Recomendada si pasa la prueba |
+| **Pelyr** (Dr. Zürner GmbH, Austria) | Sí, no comercial, con cuenta | No | No la publica; con barcos en las 5 zonas probadas | Caja. HTTPS 2/min por cuenta, hasta 1.000 barcos; o WebSocket | Sí / sí / sí | Recomendada si confirma la cobertura de 2027 |
 | **AIS-catcher local** | Sí (software libre) | Sí | Lo que oiga la antena | Punto + radio o caja, sin límite propio, HTTP | Sí / sí / sí | Plan B |
 | **API comunitaria de aiscatcher.org** | Sí | Sí, 2 semanas enviando y revisión semanal | Red de 1.334 estaciones | Caja de 4° máx., 30 llamadas/h | Sí / sí / sí | Extra para quien tenga receptor; mismo formato que el local |
 | **AISHub** | Sí | Sí: 10 barcos y 90 % de actividad de media en 7 días | Mundial costera | Caja, 1/min | Sí / sí / no lleva campo de clase | Solo para dueños de estación |
@@ -48,7 +48,26 @@ Open Waters, 3-dic-2026 hacia las 11:40-11:50 UTC, sin cuenta:
 
 Los barcos se asignan a la última fuente que los oyó, así que el reparto por zona es una foto, no una media.
 
-Pelyr: `api.pelyr.com` y `stream.pelyr.com` responden (401 sin clave) y aceptan TLS 1.2. **No se ha probado con datos**: hace falta cuenta.
+Pelyr: `api.pelyr.com` y `stream.pelyr.com` responden (401 sin clave) y aceptan TLS 1.2.
+
+### Prueba con clave de Pelyr (3-dic-2026, plan Free)
+
+| Zona | 10 nm | 20 nm | 40 nm | Respuesta |
+|---|---|---|---|---|
+| Dénia | 1 | 3 | 22 | 98 KB, 218 barcos |
+| San Lorenzo | 0 | 0 | 18 | 11 KB, 24 barcos |
+| Valencia | 195 | 227 | 249 | 114 KB, 254 barcos |
+| Róterdam | 84 | 272 | 871 (lista recortada) | 452 KB, 995 barcos |
+
+Son unos 450 bytes por barco, 2 minutos de antigüedad mediana y menos de 1,5 s por respuesta. Nombre, tipo y estado en casi todos.
+
+Comparación barco a barco con Open Waters, que sí dice la fuente de cada posición:
+
+- **Casi la misma flota:** Pelyr tenía 770 de los 776 barcos de Open Waters en cuatro zonas (Valencia/Dénia, San Lorenzo/Montreal, Barcelona, Sídney), y 38 más.
+- **La clase B sale, pero mal etiquetada.** Los 87 barcos de clase B de las tres zonas de España y Canadá llegan como mensaje tipo 1 y estado 15. Es lo esperable de un volcado sin campo de clase, como el de AISHub. En Sídney sí hay clase B de verdad (tipos 18 y 19), señal de receptores propios.
+- **Hora idéntica al segundo con las posiciones de AISHub:** Sídney 53 de 57 y Barcelona 91 de 128, pero Valencia/Dénia 25 de 108 y San Lorenzo/Montreal 0 de 14. En Canadá coincidieron 10 de 38 con aisstream.
+
+Conclusión: es muy probable que Pelyr use AISHub en parte; en Dénia y Canadá no queda demostrado cuál es la fuente. Aunque lo sea, podría tener permiso propio. Solo Pelyr puede aclararlo.
 
 ## Pelyr: condiciones que nos afectan
 
@@ -63,12 +82,12 @@ Leídas en https://pelyr.com/stream-terms (v2.3, 21-nov-2026) y https://pelyr.co
 
 ### Por qué HTTPS y no su WebSocket
 
-En el WebSocket, una suscripción por zona no trae nombres ni tipo de barco: hay que pedirlos por MMSI, con un tope de 50 por cuenta. `GET /v1/vessels?bbox=oeste,sur,este,norte&max=100` devuelve posición, estado, tipo, nombre, destino y medidas en una sola respuesta. Según su ejemplo son unos 600 bytes por barco, unos 60 KB con 100 barcos. Cabe en PSRAM.
+En el WebSocket, una suscripción por zona no trae nombres ni tipo de barco: hay que pedirlos por MMSI, con un tope de 50 por cuenta. `GET /v1/vessels?bbox=oeste,sur,este,norte&max=100` devuelve posición, estado, tipo, nombre, destino y medidas en una sola respuesta. Medido: unos 450 bytes por barco, unos 45 KB con 100 barcos. Cabe en PSRAM.
 
 ## Qué se pierde respecto a aisstream
 
 - Posiciones cada 60 s en vez de cada pocos segundos. Las estelas tendrán menos puntos.
-- Garantía de cobertura: no la hay hasta hacer la prueba.
+- Garantía de cobertura: no la hay hasta que Pelyr conteste y se repita la prueba en enero.
 - Hay que crear otra cuenta y cambiar la clave. Los aparatos ya instalados necesitan volver a grabarse.
 
 Se gana clase B (issue 3) y que los barcos salgan con nombre y tipo desde la primera consulta.
@@ -95,7 +114,6 @@ Se gana clase B (issue 3) y que los barcos salgan con nombre y tipo desde la pri
 
 | Parte | Tiempo |
 |---|---|
-| Prueba de cobertura con clave | 15-30 min |
 | Cliente Pelyr, reinicio y caducidad | 1 día |
 | Web, portal, créditos y textos | 0,5-1 día |
 | Receptor local AIS-catcher | 0,5 día (probarlo de verdad exige un receptor) |
@@ -103,6 +121,6 @@ Se gana clase B (issue 3) y que los barcos salgan con nombre y tipo desde la pri
 
 Total: unos 3 días. Con la 1.43 en el instalador, algo más.
 
-## Si la prueba de Pelyr sale mal
+## Si Pelyr no confirma la cobertura
 
 Receptor local como fuente principal y Open Waters como segunda, sin clave, para Noruega, Finlandia y las zonas con voluntarios. En ese caso hay que decir en el README y en MakerWorld que, fuera de ellas, hace falta un receptor.
