@@ -1,6 +1,6 @@
 # Fuentes AIS después de aisstream (investigado el 3-dic-2026)
 
-Estado (3-dic-2026): correo enviado a Pelyr, sin respuesta todavía. Ya hechos en el firmware: quitar el reinicio, el sondeo HTTP y el receptor local AIS-catcher. Pelyr no está programado.
+Estado (3-dic-2026): correo enviado a Pelyr, sin respuesta todavía. Ya hechos en el firmware: quitar el reinicio, el sondeo HTTP y el receptor local AIS-catcher. Pelyr no está programado. Probado en una 1.75 con un receptor simulado: barcos, clave, límite, nombre `.local`, portal, actualización por WiFi, y 80 minutos seguidos con un corte de 4 sin reinicios ni pérdida de memoria. Falta un AIS-catcher real.
 
 ## Conclusión
 
