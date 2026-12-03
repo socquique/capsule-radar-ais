@@ -1,6 +1,6 @@
 # Fuentes AIS después de aisstream (investigado el 3-dic-2026)
 
-Estado: propuesta, pendiente de que Quique elija. No hay código cambiado.
+Estado (3-dic-2026): correo enviado a Pelyr, sin respuesta todavía. Ya hechos en el firmware: quitar el reinicio, el sondeo HTTP y el receptor local AIS-catcher. Pelyr no está programado.
 
 ## Conclusión
 

@@ -3,7 +3,7 @@
 Mirror Capsule Radar's polish, re-themed for vessels.
 
 ## Core
-- **Live ship traffic** from a free AIS feed (aisstream.io) over a persistent WebSocket.
+- **Live ship traffic** from a local AIS-catcher receiver, or aisstream.io until it closes on 31 Dec 2026.
 - Vessels drawn as **ship glyphs rotated by course (COG)**, colour-coded by **nav status** or
   **ship type**, with fading **trails** and an animated **sweep**.
 - Out-of-range vessels as **edge markers** pointing their way (reuse the aircraft behaviour).
@@ -29,7 +29,7 @@ Mirror Capsule Radar's polish, re-themed for vessels.
 - Inland mode is fine too — barges on navigable rivers/canals.
 
 ## Config & updates (reuse from Capsule Radar)
-- Captive portal for WiFi **+ aisstream API key**; web page for home (map picker), range, colour
+- Captive portal for WiFi **+ ship data source**; web page for home (map picker), range, colour
   mode, theme, brightness, sound, time zone (auto-detected), OTA. Settings persist in NVS.
 - Browser-based **OTA** + PlatformIO espota.
 

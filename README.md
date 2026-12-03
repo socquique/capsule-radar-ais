@@ -16,7 +16,7 @@
 </p>
 <p align="center"><sub>The finished build on its tilt stand — live AIS scope with the coastline, animated sweep, clock and range. Marine sibling of the aircraft Capsule Radar.</sub></p>
 
-A live **AIS ship radar** for the **Waveshare ESP32-S3-Touch-AMOLED-1.75** — a round 466×466 AMOLED with capacitive touch. It pulls nearby **vessels** from a free online **AIS** feed over WiFi and plots them on a touch radar scope centered on your home, harbour, or a spot by a navigable river/canal — useful by the sea **and** inland. It's the **marine sibling of [Capsule Radar](https://github.com/socquique/capsule-radar)** (the live *aircraft* radar): same board, same look & feel, ships instead of planes.
+A live **AIS ship radar** for the **Waveshare ESP32-S3-Touch-AMOLED-1.75** — a round 466×466 AMOLED with capacitive touch. It gets nearby **vessels** over WiFi from an **AIS** feed or from your own receiver and plots them on a touch radar scope centered on your home, harbour, or a spot by a navigable river/canal — useful by the sea **and** inland. It's the **marine sibling of [Capsule Radar](https://github.com/socquique/capsule-radar)** (the live *aircraft* radar): same board, same look & feel, ships instead of planes.
 
 | Phosphor | Orb | Amber CRT | Military |
 |:--:|:--:|:--:|:--:|
@@ -26,7 +26,7 @@ A live **AIS ship radar** for the **Waveshare ESP32-S3-Touch-AMOLED-1.75** — a
 
 ## Features
 
-- **Live vessel traffic** from [aisstream.io](https://aisstream.io) — a free, non-commercial **WebSocket** AIS feed pushed in real time. Memory-safe parser (JSON in PSRAM) with a hard vessel cap for busy harbours.
+- **Live vessel traffic** from your own **AIS-catcher** receiver, or from [aisstream.io](https://aisstream.io) until it closes on 31 December 2026. Memory-safe parser (JSON in PSRAM) with a hard vessel cap for busy harbours.
 - **Ship glyphs rotated by course (COG)**, an animated sweep and a coastline map; **anchored/moored vessels** shown as quiet dots, moving ones as arrows, with fading trails.
 - **Colour-coded** by **navigation status** (under way / at anchor / moored / fishing / sailing) or by **ship type** (cargo / tanker / passenger / fishing / sailing / service) — switchable.
 - **Four themes** (long-press the screen to cycle, or pick on the web; remembered across reboots): **Phosphor**, **Orb**, **Amber CRT**, **Military**.
@@ -36,12 +36,16 @@ A live **AIS ship radar** for the **Waveshare ESP32-S3-Touch-AMOLED-1.75** — a
 - **Top HUD**: WiFi status (amber if the feed is stale), NTP/RTC clock, **battery %**, and the date.
 - **Battery aware** (AXP2101), **real-time clock** (PCF85063, survives power loss), **smart brightness** (idle auto-dim + **face-down sleep** via the QMI8658 IMU).
 - **GPS auto-location** (optional **-G** board variant — see below).
-- **Configuration web page** at `http://capsule-marine.local/` — home point (map picker), range (nm), colour mode, theme, **time zone** (auto-detected), brightness, sound, the **aisstream API key**, WiFi reset, and over-the-air firmware update. Settings persist in NVS.
-- **First-boot setup** via a captive portal (`CapsuleMarine-Setup`) for WiFi **+ your aisstream API key** (with a link to get a free one).
+- **Configuration web page** at `http://capsule-marine.local/` — home point (map picker), range (nm), colour mode, theme, **time zone** (auto-detected), brightness, sound, the **ship data source** and its status, WiFi reset, and over-the-air firmware update. Settings persist in NVS.
+- **First-boot setup** via a captive portal (`CapsuleMarine-Setup`) for WiFi and the ship data source.
 
-## 🔑 You need a free AIS API key
+## 📡 Where the ships come from
 
-The live feed comes from **[aisstream.io](https://aisstream.io)** — sign up (free, non-commercial, no credit card) → **Create API Key**. You enter it once in the `CapsuleMarine-Setup` portal or on the web config page. Coverage is terrestrial-receiver based, so it's best near coasts, ports, busy straits and navigable rivers. aisstream is a free **BETA** service and can have downtime; a self-hosted **RTL-SDR / dAISy** receiver works as a fully local, no-internet alternative.
+**aisstream.io, the free feed this project was built on, shuts down on 31 December 2026 and no longer gives out new API keys.** If you already have a key, it works until then.
+
+The other source is **your own receiver**: an RTL-SDR dongle or a dAISy, a VHF antenna, and a computer (a Raspberry Pi will do) running **[AIS-catcher](https://docs.aiscatcher.org/)** 0.71 or newer on the same network. You see what your antenna hears, small Class B boats included, with no account and no internet service involved. [Switch its API on](https://docs.aiscatcher.org/managed/api/), make it reachable from your network, and enter its address (e.g. `192.168.1.50:8119`, plus the key if you set one) on the radar's configuration page.
+
+I'm still looking for an online feed to replace aisstream.
 
 ## How is this different from [Capsule Radar](https://github.com/socquique/capsule-radar) (aircraft)?
 
@@ -50,7 +54,7 @@ Same board and enclosure family, same web/OTA/NVS plumbing — the **data layer 
 | | Capsule Radar (aircraft) | **Capsule Radar — Marine (this)** |
 |---|---|---|
 | Tracks | Aircraft (ADS-B) | **Vessels (AIS)** |
-| Source | airplanes.live — **HTTP polling** | **aisstream.io — persistent WSS WebSocket** |
+| Source | airplanes.live — **HTTP polling** | **AIS-catcher on your network (HTTP)**, or aisstream.io (WebSocket) until it closes |
 | Query | centre + radius | **lat/lon bounding box** |
 | Glyph | plane triangle, by **altitude** | **ship hull by COG**, by **nav status / ship type**; anchored/moored as dots |
 | Range | kilometres | **nautical miles** |
@@ -74,7 +78,7 @@ Waveshare **ESP32-S3-Touch-AMOLED-1.75**: ESP32-S3R8 (8 MB PSRAM, 16 MB flash), 
 pio run -e esp32-s3-amoled-175 -t upload     # build + flash over USB-C
 pio device monitor -b 115200                  # serial log
 ```
-On first boot, connect your phone to the **`CapsuleMarine-Setup`** WiFi, enter your network, your **aisstream API key** and your home location — vessels appear within seconds (when the feed is up).
+On first boot, connect your phone to the **`CapsuleMarine-Setup`** WiFi, enter your network and, if you have them at hand, the receiver address or aisstream key. Set your home location at `http://capsule-marine.local/`.
 
 ## Flash from your browser (no toolchain)
 
@@ -99,9 +103,17 @@ pio run -e native -t exec     # opens a 466×466 window (needs SDL2: `brew insta
 ```
 Mouse = touch · `T` = theme · `C` = colour mode (status ↔ type) · `R` = range · close the window to quit. It runs with mock vessels near Dénia.
 
+## Tests, and trying it without a receiver
+
+```bash
+pio test -e native_test              # unit tests for the receiver feed, no board needed
+python3 tools/mock_aiscatcher.py     # a pretend receiver with made-up ships, on port 8119
+```
+Point the radar at your computer's address to see the made-up ships.
+
 ## Configuration
 
-Browse to `http://capsule-marine.local/` (or the device IP) on the same WiFi to set the **home lat/lon**, **range (nm)**, **colour mode**, **theme**, **brightness** and the **aisstream API key**, or to **reset WiFi**. Saving restarts the device to apply.
+Browse to `http://capsule-marine.local/` (or the device IP) on the same WiFi to set the **home lat/lon**, **range (nm)**, **colour mode**, **theme**, **brightness** and the **ship data source**, or to **reset WiFi**. Saving restarts the device to apply.
 
 ## Repo layout
 
@@ -113,7 +125,8 @@ src/
   radar_view.*       the radar scope, vessels, themes (ship glyph + status/type colour)
   ui.*               views (radar/list/stats) + detail card + HUD
   ship.h             the Ship data model (replaces aircraft.h)
-  ais_client.*       persistent WSS WebSocket to aisstream + AIS JSON parse/merge
+  ais_client.*       the feed: AIS-catcher polling or the aisstream WebSocket, one vessel table
+  feed_catcher.*     AIS-catcher API: request, parsing, merging (portable, unit-tested)
   touch_cst9217.*    capacitive touch driver
   imu_qmi8658.*      accelerometer (face-down sleep)
   battery.*          AXP2101 battery gauge
@@ -134,4 +147,4 @@ docs/                hardware / data-source / architecture / MakerWorld notes
 
 ## Data & license
 
-**Firmware / code: [MIT](LICENSE)** — fork and build on it freely (keep the notice). AIS data: **[aisstream.io](https://aisstream.io)** (free, **non-commercial / educational** — exactly this project; be polite, reconnect with backoff, respect their terms). Personal/hobby project. The 3D-printed enclosure (tilt stand, magnetic back, built-in speaker) prints with **no AMS** in ~2 h — see [`docs/MAKERWORLD.md`](docs/MAKERWORLD.md) (publishing on MakerWorld soon).
+**Firmware / code: [MIT](LICENSE)** — fork and build on it freely (keep the notice). AIS data: your own receiver, or **[aisstream.io](https://aisstream.io)** until it closes. Personal/hobby project. The 3D-printed enclosure (tilt stand, magnetic back, built-in speaker) prints with **no AMS** in ~2 h — see [`docs/MAKERWORLD.md`](docs/MAKERWORLD.md) (publishing on MakerWorld soon).

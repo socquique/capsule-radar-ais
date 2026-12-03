@@ -56,5 +56,5 @@ jobs:
             Open `http://capsule-marine.local/update` on the device and upload this file.
             (Do **not** upload the merged image there.)
 
-            After flashing, enter your free **aisstream.io** API key + WiFi in the
-            `CapsuleMarine-Setup` captive portal.
+            After flashing, enter your WiFi and your AIS-catcher receiver address (or an
+            existing **aisstream.io** key, until 31 December 2026) in the `CapsuleMarine-Setup` portal.

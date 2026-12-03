@@ -49,6 +49,8 @@ the working LC76G I2C driver is in `PlaneRadar2.0/src/gps.*`.)
 - WiFi / WiFiClientSecure / Preferences / WiFiManager / ArduinoOTA (built-in / same as Capsule Radar).
 
 ## Data source — AIS (full detail in docs/DATA_SOURCE.md)
+> ⚠️ **aisstream closes on 31 Dec 2026** and gives out no new keys. The firmware also polls a local **AIS-catcher**
+> receiver over HTTP (`feed_catcher.*`). An online replacement is undecided: `docs/research/fuentes-ais-2027.md`.
 **Primary: [aisstream.io](https://aisstream.io)** — a **FREE WebSocket AIS feed** (needs a free API
 key; non-commercial). Connect to `wss://stream.aisstream.io/v0/stream`, send a JSON subscription with
 your API key + a **bounding box** around home, then receive `PositionReport` / `ShipStaticData`

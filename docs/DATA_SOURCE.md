@@ -1,7 +1,33 @@
 # Data source — AIS
 
-## Primary: aisstream.io (free WebSocket)
-- Sign up at **https://aisstream.io** for a **free API key** (non-commercial). No credit card.
+Two sources, picked on the config page (`AisConfig.source`). Both fill the same vessel table.
+
+| | AIS-catcher on the local network | aisstream.io |
+|---|---|---|
+| Transport | plain HTTP, every 10 s (`AIS_RX_POLL_MS`) | secure WebSocket, push |
+| Class B boats | yes | not requested |
+| Needs | a receiver and AIS-catcher 0.71+ | an API key; no new ones, **closes 31 Dec 2026** |
+
+Research on online replacements: [research/fuentes-ais-2027.md](research/fuentes-ais-2027.md) (Spanish).
+
+## AIS-catcher (local receiver)
+`GET http://<host>:<port>/api/v1/vessels?near=<lat>,<lon>&radius_nm=<r>&sort=distance&limit=100&max_age_s=720`,
+with `Authorization: Bearer <key>` if the server asks for one.
+[API reference](https://docs.aiscatcher.org/api/reference/).
+
+- Default port 8119 (the "Main" server of a standard install). The API is off by default, and the server
+  answers only its own computer until it is opened to the network.
+- `meta.complete` = true: the list replaces the table. Otherwise it only updates it, and over the cap
+  the farthest vessels go first.
+- Base stations, aids to navigation and aircraft are skipped. `last seen` comes from `age_s`.
+- Errors back off (10 s up to 60 s); a 429 waits for `Retry-After`. The config page and the Stats view say why
+  there are no ships.
+- `*.local` names are resolved over mDNS; lwIP doesn't do it by itself.
+- Parsing and merging are portable (`feed_catcher.*`), tested by `pio test -e native_test`.
+  `tools/mock_aiscatcher.py` stands in for a receiver.
+
+## aisstream.io (free WebSocket, until 31 December 2026)
+- Sign-ups and new API keys are closed.
 - Endpoint: **`wss://stream.aisstream.io/v0/stream`** (secure WebSocket — needs `WiFiClientSecure`).
 - You **open one persistent WebSocket**, send a **subscription** JSON as the first message, then the
   server **pushes** AIS messages as they arrive. No polling.

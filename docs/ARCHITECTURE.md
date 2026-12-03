@@ -1,6 +1,10 @@
 # Architecture
 
-Mirrors Capsule Radar (aircraft), with the network layer swapped for a persistent WebSocket.
+Mirrors Capsule Radar (aircraft), with the network layer swapped for `ais_client`: HTTP polling of a local
+AIS-catcher receiver, or a persistent WebSocket to aisstream (until 31 Dec 2026). See DATA_SOURCE.md.
+
+The device reboots itself only when the internal heap stays too fragmented for a TLS handshake, at most once an
+hour. A feed that is down or not configured never reboots it. aisstream retries go from 2 s to 30 s to 5 min.
 
 ## Tasks / cores
 - **Core 0 — `ais_task`:** WiFi keepalive; open and **maintain the WSS WebSocket** to aisstream;
