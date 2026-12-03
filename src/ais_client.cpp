@@ -226,6 +226,7 @@ void AisClient::pollCatcher() {
     } else {
         uint32_t wait = (uint32_t)AIS_RX_POLL_MS << (_pollFails < 3 ? _pollFails : 3);   // 10, 20, 40, 60 s
         if (wait > AIS_RX_POLL_MAX_MS) wait = AIS_RX_POLL_MAX_MS;
+        if (host.length() == 0 && _pollFails == 0) wait = 2000;   // mDNS may still be starting up
         if (state == AIS_FEED_LIMITED) {
             if (retryAfterS == 0)    retryAfterS = 300;
             if (retryAfterS > 3600)  retryAfterS = 3600;

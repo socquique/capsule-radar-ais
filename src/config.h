@@ -70,7 +70,9 @@ static const float RANGE_STEPS_NM[] = {2.0f, 5.0f, 10.0f, 20.0f, 40.0f};
 #define AIS_RX_MAX_BODY       (1024 * 1024) // give up on a larger reply (PSRAM)
 
 // ---------- Debug ----------
+#ifndef DEBUG_MEM
 #define DEBUG_MEM           0               // 1 = print a [mem] heap/fps line every 5s on serial
+#endif
 
 // ---------- Board ----------
 // The pin map, panel gaps, touch driver and which peripherals exist all live in a

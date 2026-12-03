@@ -444,7 +444,13 @@ static void handleSave() {
     saveKey(p, "aiskey", g_web.arg("aiskey"), g_web.hasArg("aiskeydel"));
     saveKey(p, "rxkey",  g_web.arg("rxkey"),  g_web.hasArg("rxkeydel"));
     if (g_web.hasArg("source")) p.putInt("source", g_web.arg("source").toInt() == AIS_SRC_STREAM ? AIS_SRC_STREAM : AIS_SRC_CATCHER);
-    if (g_web.hasArg("rxaddr")) p.putString("rxaddr", cleanRxAddress(g_web.arg("rxaddr")));
+    bool badAddr = false;
+    if (g_web.hasArg("rxaddr")) {
+        String typed = g_web.arg("rxaddr"); typed.trim();
+        const String addr = cleanRxAddress(typed);
+        badAddr = typed.length() && !addr.length();               // a typo must not wipe the working address
+        if (!badAddr) p.putString("rxaddr", addr);
+    }
     if (g_web.hasArg("watch"))  p.putUInt("watchmmsi", (uint32_t)strtoul(g_web.arg("watch").c_str(), nullptr, 10));
     if (g_web.hasArg("lat")) {
         const double lat = g_web.arg("lat").toDouble();
@@ -462,7 +468,11 @@ static void handleSave() {
         if (i >= 0 && i < TZOPTS_N) p.putString("tz", TZOPTS[i].tz);
     }
     p.end();
-    g_web.send(200, "text/html",
+    g_web.send(200, "text/html", badAddr ?
+        "<meta name=viewport content='width=device-width'><body style='background:#06100a;color:#ffb23c;"
+        "font-family:sans-serif;padding:24px'>That receiver address isn't valid, so the previous one was kept. "
+        "It should look like 192.168.1.50:8119. Everything else was saved. Restarting&hellip; "
+        "<a href=/ style='color:#1dff86'>Back to settings</a></body>" :
         "<meta http-equiv=refresh content='4;url=/'><body style='background:#06100a;color:#1dff86;"
         "font-family:sans-serif;padding:24px'>Saved. Restarting&hellip;</body>");
     delay(400);
