@@ -55,8 +55,7 @@
 #define SWEEP_TRAIL_STEPS 20
 #define SWEEP_TRAIL_OPA   72
 
-// vessel glyph colours (photo look): calm blue contacts, bright green for the selected one
-#define VESSEL_BLUE  lv_color_hex(0x4AA8FF)
+// ring around the selected vessel (the glyphs take their colour from ship_color())
 #define VESSEL_SEL   lv_color_hex(0x39FF14)
 
 // ---- vessel / flow / orb config ----
@@ -514,9 +513,8 @@ static void ship_draw_cb(lv_event_t *e) {
         } else {
             if (!sh.inRange) continue;            // phosphor shows in-range traffic only
             const bool isSel = (!s_selMmsi.empty() && s_selMmsi == sh.mmsi);
-            const lv_color_t gcol = isSel ? VESSEL_SEL : VESSEL_BLUE;   // blue contacts, green when selected
-            draw_trail(d, sh, gcol);
-            draw_glyph(d, sh, gcol, isSel ? 1.4f : 1.0f);               // selected vessel a bit larger
+            draw_trail(d, sh, sh.color);                                // by nav status or ship type
+            draw_glyph(d, sh, sh.color, isSel ? 1.4f : 1.0f);           // selected: larger, plus the ring below
             if (sh.alert) {
                 lv_draw_arc_dsc_t h;
                 lv_draw_arc_dsc_init(&h);
