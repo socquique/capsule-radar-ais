@@ -30,6 +30,7 @@
 #include <ArduinoOTA.h>             // OTA firmware update over WiFi
 #include <Update.h>                 // browser OTA: self-flash an uploaded .bin
 #include <esp_heap_caps.h>
+#include <esp_system.h>             // reset reason
 
 #define NVS_NS "capmarine"
 
@@ -221,6 +222,21 @@ static void applyBrightness() {
     display::setBrightness(b);
 }
 
+// Why the device last started: tells a power cut from a crash when someone reports reboots.
+static const char *resetReasonText() {
+    switch (esp_reset_reason()) {
+        case ESP_RST_POWERON:  return "power on";
+        case ESP_RST_SW:       return "restart";
+        case ESP_RST_PANIC:    return "crash";
+        case ESP_RST_INT_WDT:
+        case ESP_RST_TASK_WDT:
+        case ESP_RST_WDT:      return "watchdog";
+        case ESP_RST_BROWNOUT: return "low voltage";
+        case ESP_RST_USB:      return "USB";
+        default:               return "other";
+    }
+}
+
 // ----------------------------- configuration web --------------------------------
 static WebServer g_web(80);
 
@@ -387,7 +403,7 @@ static void handleRoot() {
         "<div class=card><div class=t>Network</div>"
         "<p style='color:#9affc8;font-size:13px;margin:0 0 4px'>Forget the saved WiFi and reopen the setup portal.</p>"
         "<form method=POST action=/wifi><button class=w>Reset WiFi</button></form></div>"
-        "<p class=ft>Reach me at <code>capsule-marine.local</code> &middot; <a href=/update style='color:#9affc8'>Firmware update</a> &middot; v" FW_VERSION "</p>"
+        "<p class=ft>Reach me at <code>capsule-marine.local</code> &middot; <a href=/update style='color:#9affc8'>Firmware update</a> &middot; v" FW_VERSION "<br>Up %lu min &middot; last start: %s</p>"
         "<script>"
         "var C=[%.5f,%.5f];var MAP=L.map('map').setView(C,10);"
         "L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'(c) OpenStreetMap'}).addTo(MAP);"
@@ -420,6 +436,7 @@ static void handleRoot() {
         g_brightnessDay, iopts.c_str(), g_showSweep ? "checked" : "",
         tlopts.c_str(), rotopts.c_str(),
         g_volume, g_muted ? "checked" : "", aopts.c_str(), popts.c_str(),
+        millis() / 60000UL, resetReasonText(),
         g_settings.homeLat, g_settings.homeLon, (g_tz == TZ_STR ? 0 : 1));
     g_web.send(200, "text/html", buf);
 }
@@ -602,7 +619,7 @@ static void handleUpdateUpload() {
 void setup() {
     Serial.begin(115200);
     delay(200);
-    Serial.println("\nCapsule Radar Marine boot");
+    Serial.printf("\nCapsule Radar Marine boot (%s)\n", resetReasonText());
     Serial.printf("PSRAM: %u bytes free\n", (unsigned)ESP.getFreePsram());
 
     loadSettings();
