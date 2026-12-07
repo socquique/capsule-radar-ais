@@ -3,7 +3,7 @@
 // Sibling of the aircraft "Capsule Radar". The pin map, panel gaps, touch driver and
 // which peripherals exist all live in a per-board header (see the Board section below).
 
-#define FW_VERSION "0.2.0"   // shown on the web config page + Stats screen; bump on release
+#define FW_VERSION "0.3.0"   // shown on the web config page + Stats screen; bump on release
 
 // ---------- Home location (default: Dénia, Spain — coastal, good AIS coverage) ----------
 // Overridable at runtime via the captive portal (stored in NVS).
