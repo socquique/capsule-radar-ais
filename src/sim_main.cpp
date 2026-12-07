@@ -233,6 +233,7 @@ int main(int argc, char **argv) {
             ui_set_battery(82, false, true);
             ui_set_date("22 Jun 2026");
             ui_set_netinfo("Configure at\ncapsule-marine.local\n192.168.1.50");
+            ui_set_credit("Ship data: Open Waters AIS");
         }
         lv_timer_handler();
 

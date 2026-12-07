@@ -8,6 +8,7 @@ void ui_set_status(bool wifiUp, bool feedOk, int rssi, const char *clock);  // H
 void ui_set_battery(int pct, bool charging, bool present);  // top HUD battery indicator
 void ui_set_date(const char *date);  // top HUD date line (e.g. "22 Jun 2026")
 void ui_set_netinfo(const char *line);  // stats view footer: how to reach the config page
+void ui_set_credit(const char *line);   // stats view, under the version: the data source's credit ("" = none)
 void ui_set_gps(int state, int sats);   // GPS indicator: state 0=off/hidden 1=acquiring 2=fix; HUD icon + Stats line
 void ui_splash_show(void);  // branded boot splash (auto-fades, covers init time)
 void ui_set_range_cb(void (*cb)(float nm));  // on-screen zoom button -> notify main (range in nm)

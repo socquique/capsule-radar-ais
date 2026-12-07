@@ -26,6 +26,7 @@ static lv_obj_t *s_hudBars[4] = { nullptr, nullptr, nullptr, nullptr };   // WiF
 static lv_obj_t *s_list = nullptr;
 static lv_obj_t *s_statsLbl = nullptr;
 static lv_obj_t *s_statsNet = nullptr;
+static lv_obj_t *s_statsCredit = nullptr;   // data source credit, under the version
 static lv_obj_t *s_hudGps   = nullptr;   // HUD satellite icon (hidden unless GPS auto-location is on)
 static lv_obj_t *s_statsGps = nullptr;   // Stats view GPS status line
 
@@ -201,6 +202,10 @@ void ui_set_date(const char *date) {
 
 void ui_set_netinfo(const char *line) {
     if (s_statsNet && line) lv_label_set_text(s_statsNet, line);
+}
+
+void ui_set_credit(const char *line) {
+    if (s_statsCredit && line) lv_label_set_text(s_statsCredit, line);
 }
 
 // GPS indicator. state: 0 = off / no module (hidden), 1 = acquiring (amber), 2 = fix (green).
@@ -564,6 +569,12 @@ void ui_create(void) {
     lv_obj_set_style_text_color(ver, UI_DIM, 0);
     lv_label_set_text(ver, "Capsule Radar Marine v" FW_VERSION);
     lv_obj_align(ver, LV_ALIGN_CENTER, 0, 170);
+
+    s_statsCredit = lv_label_create(sp);            // the feed's required credit (e.g. Open Waters)
+    lv_obj_set_style_text_font(s_statsCredit, &lv_font_montserrat_12, 0);
+    lv_obj_set_style_text_color(s_statsCredit, UI_DIM, 0);
+    lv_label_set_text(s_statsCredit, "");
+    lv_obj_align(s_statsCredit, LV_ALIGN_CENTER, 0, 187);
 
     lv_obj_set_tile_id(s_tv, 0, 0, LV_ANIM_OFF);
 

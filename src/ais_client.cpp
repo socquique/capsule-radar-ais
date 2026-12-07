@@ -1,12 +1,13 @@
 // AIS feed client. Two transports, one vessel table:
-//  - aisstream.io: opens one secure WebSocket, sends the bounding-box subscription on
-//    connect, then merges the pushed AIS messages by MMSI.
+//  - Open Waters AIS: opens one secure WebSocket, sends the bounding-box subscription on
+//    connect, then merges the pushed AIS messages by MMSI (protocol: feed_openwaters.h).
 //  - AIS-catcher on the local network: plain HTTP, a vessel list every AIS_RX_POLL_MS. Memory-safe: ArduinoJson parses into PSRAM
 // (a persistent WS means one TLS handshake, unlike the aircraft project's repeated
 // HTTPS polls — but that one handshake still needs a contiguous internal block, so we
 // keep all JSON/parse buffers in PSRAM). See docs/ARCHITECTURE.md.
 #include "ais_client.h"
 #include "config.h"
+#include "feed_openwaters.h"
 #include <Arduino.h>
 #include <WiFi.h>
 #include <WebSocketsClient.h>
@@ -31,17 +32,6 @@ static WebSocketsClient s_ws;
 static AisClient*       s_self = nullptr;
 static SemaphoreHandle_t s_mutex = nullptr;
 
-// Trim AIS string padding: trailing spaces and '@' fill characters.
-static void trimAis(String& s) {
-    int end = (int)s.length();
-    while (end > 0) {
-        char c = s[end - 1];
-        if (c == ' ' || c == '@' || c == '\0') end--;
-        else break;
-    }
-    if (end < (int)s.length()) s.remove(end);
-}
-
 void AisClient::begin(const AisConfig& cfg, double homeLat, double homeLon, float rangeNm) {
     _cfg = cfg;
     _lat = homeLat; _lon = homeLon; _rangeNm = rangeNm;
@@ -59,11 +49,10 @@ void AisClient::begin(const AisConfig& cfg, double homeLat, double homeLon, floa
         return;
     }
 
-    if (_cfg.streamKey.length() == 0) {
-        Serial.println("[ais] no API key set — feed disabled (enter it in the web config)");
-        return;
-    }
     s_ws.beginSSL(AIS_HOST, AIS_PORT, AIS_PATH);   // WSS. TLS validation: see AIS_TLS_INSECURE note below.
+    // Open Waters asks every client to name itself. The library adds its own generic
+    // User-Agent after the extra headers; the server goes by the first one (checked 7 Dec 2026).
+    s_ws.setExtraHeaders("User-Agent: " AIS_USER_AGENT);
     s_ws.onEvent(AisClient::eventTrampoline);
     s_ws.setReconnectInterval(AIS_RECONNECT_MIN_MS);   // loop() widens it while the feed stays down
     s_ws.enableHeartbeat(15000, 3000, 2);          // ping every 15 s; drop after 2 missed pongs
@@ -129,13 +118,13 @@ bool AisClient::fresh() const {
 const char* AisClient::stateText() const {
     const bool rx = (_cfg.source == AIS_SRC_CATCHER);
     switch (_state) {
-        case AIS_FEED_NOT_SET:     return rx ? "no receiver set" : "no API key set";
+        case AIS_FEED_NOT_SET:     return "no receiver set";
         case AIS_FEED_CONNECTING:  return "connecting";
         case AIS_FEED_OK:          return "ok";
-        case AIS_FEED_UNREACHABLE: return rx ? "receiver not found" : "aisstream not reachable";
-        case AIS_FEED_BAD_KEY:     return rx ? "receiver refused the key" : "API key refused";
+        case AIS_FEED_UNREACHABLE: return rx ? "receiver not found" : "Open Waters not reachable";
+        case AIS_FEED_BAD_KEY:     return "receiver refused the key";
         case AIS_FEED_LIMITED:     return "too many requests, waiting";
-        default:                   return "not an AIS-catcher API";
+        default:                   return rx ? "not an AIS-catcher API" : "Open Waters refused the request";
     }
 }
 
@@ -241,13 +230,13 @@ void AisClient::pollCatcher() {
     _connected = (state == AIS_FEED_OK);
 }
 
-// ------------------------------ aisstream WebSocket ------------------------------
+// ------------------------------ Open Waters WebSocket ------------------------------
 
-// Drop and reopen the secure WebSocket. Used by the stale-feed watchdog: aisstream
-// can keep a socket "connected" yet stream nothing (we saw this during an outage and
-// after recovery) — a fresh connection re-sends the subscription and gets data flowing.
+// Drop and reopen the secure WebSocket. Used by the stale-feed watchdog: a socket can
+// stay "connected" yet stream nothing (seen with aisstream during outages) — a fresh
+// connection re-sends the subscription, and its snapshot refills the table.
 void AisClient::forceReconnect() {
-    if (!_begun || _cfg.source != AIS_SRC_STREAM) return;
+    if (!_begun || _cfg.source != AIS_SRC_OPENWATERS) return;
     Serial.println("[ais] forcing WSS reconnect (stale feed)");
     _connected = false;
     s_ws.disconnect();
@@ -255,25 +244,13 @@ void AisClient::forceReconnect() {
     _lastConnectMs = millis();                      // reset the staleness clock
 }
 
-// Build + send the subscription JSON. aisstream wants the box as
-// [[ [SW-lat, SW-lon], [NE-lat, NE-lon] ]].
+// Send the bounding-box subscription; it replaces any earlier one on this socket.
 void AisClient::sendSubscription() {
     double lat, lon; float rangeNm;
     area(lat, lon, rangeNm);
-    const double nm = (double)rangeNm * AIS_BOX_MARGIN;       // box half-extent
-    const double dLat = nm / 60.0;                              // 1 deg lat ~= 60 nm
-    const double cosL = cos(lat * M_PI / 180.0);
-    const double dLon = nm / (60.0 * (cosL > 0.01 ? cosL : 0.01));
-    const double latMin = lat - dLat, latMax = lat + dLat;
-    const double lonMin = lon - dLon, lonMax = lon + dLon;
-
-    char msg[320];
-    snprintf(msg, sizeof(msg),
-        "{\"APIKey\":\"%s\",\"BoundingBoxes\":[[[%.5f,%.5f],[%.5f,%.5f]]],"
-        "\"FilterMessageTypes\":[\"PositionReport\",\"ShipStaticData\"]}",
-        _cfg.streamKey.c_str(), latMin, lonMin, latMax, lonMax);
-    s_ws.sendTXT(msg);
-    Serial.printf("[ais] subscribed box [%.4f,%.4f]..[%.4f,%.4f]\n", latMin, lonMin, latMax, lonMax);
+    const std::string msg = openwaters::subscribeMsg(lat, lon, rangeNm * AIS_BOX_MARGIN);
+    s_ws.sendTXT(msg.c_str());
+    Serial.printf("[ais] subscribed: %s\n", msg.c_str());
 }
 
 void AisClient::eventTrampoline(int type, uint8_t* payload, size_t length) {
@@ -294,7 +271,7 @@ void AisClient::onEvent(int type, uint8_t* payload, size_t length) {
             Serial.println("[ais] WebSocket disconnected — will reconnect");
             break;
         case WStype_TEXT:
-        case WStype_BIN:                 // aisstream pushes the JSON as BINARY frames
+        case WStype_BIN:                 // aisstream sent BINARY frames; Open Waters sends TEXT
             ingest((const char*)payload, length);
             break;
         case WStype_ERROR:
@@ -305,86 +282,27 @@ void AisClient::onEvent(int type, uint8_t* payload, size_t length) {
     }
 }
 
-// Parse one AIS JSON frame and merge it into the table by MMSI.
+// Parse one frame and merge a vessel message into the table by MMSI.
 void AisClient::ingest(const char* json, size_t len) {
     JsonDocument doc(&s_jsonPsram);
-    DeserializationError err = deserializeJson(doc, json, len);
-    if (err) {
-        static int e = 0; if (e++ < 5) Serial.printf("[ais] json parse error: %s\n", err.c_str());  // rate-limited
-        return;
-    }
-
-    // aisstream sends an error object (no MessageType) if the subscription/key is bad.
-    const char* mtype = doc["MessageType"] | (const char*)nullptr;
-    if (!mtype) {
-        const char* e = doc["error"] | doc["Error"] | (const char*)nullptr;
-        if (e) {
-            Serial.printf("[ais] server error: %s\n", e);
-            if (strstr(e, "Key")) _state = AIS_FEED_BAD_KEY;
-        }
-        return;
-    }
-
-    JsonObjectConst meta = doc["MetaData"];
-    uint32_t mmsi = meta["MMSI"] | 0u;
-    if (mmsi == 0) return;
-
-    const uint32_t now = millis();
-    if (xSemaphoreTake(s_mutex, pdMS_TO_TICKS(50)) != pdTRUE) return;
-
-    auto it = _ships.find(mmsi);
-    if (it == _ships.end()) {
-        if (_ships.size() >= (size_t)AIS_MAX_SHIPS) {   // busy harbour: protect RAM
-            xSemaphoreGive(s_mutex);
+    switch (openwaters::parse(json, len, doc)) {
+        case openwaters::FRAME_EVENT:
+            break;
+        case openwaters::FRAME_ERROR:
+            Serial.printf("[ais] Open Waters refused: %s\n", openwaters::errorText(doc));
+            _state = AIS_FEED_BAD_REPLY;
+            return;
+        case openwaters::FRAME_BAD: {
+            static int e = 0; if (e++ < 5) Serial.println("[ais] frame is not JSON");   // rate-limited
             return;
         }
-        Ship blank; blank.mmsi = mmsi;
-        it = _ships.emplace(mmsi, blank).first;
+        default:
+            return;                       // welcome and anything else we don't use
     }
-    Ship& sh = it->second;
-    sh.mmsi = mmsi;
-    sh.lastSeenMs = now;
-
-    // Name is convenient on every message via MetaData.ShipName; keep it if non-empty.
-    if (sh.name.length() == 0) {
-        const char* nm = meta["ShipName"] | (const char*)nullptr;
-        if (nm) { sh.name = nm; trimAis(sh.name); }
-    }
-    // Position from MetaData is present on every message — a good fallback.
-    if (meta["latitude"].is<double>())  sh.lat = meta["latitude"].as<double>();
-    if (meta["longitude"].is<double>()) sh.lon = meta["longitude"].as<double>();
-
-    JsonObjectConst m = doc["Message"];
-    if (strcmp(mtype, "PositionReport") == 0) {
-        JsonObjectConst pr = m["PositionReport"];
-        if (pr["Latitude"].is<double>())  sh.lat = pr["Latitude"].as<double>();
-        if (pr["Longitude"].is<double>()) sh.lon = pr["Longitude"].as<double>();
-        sh.cogDeg    = pr["Cog"] | NAN;
-        sh.sogKt     = pr["Sog"] | NAN;
-        float th     = pr["TrueHeading"] | 511.0f;
-        sh.headingDeg = (th >= 0.0f && th < 360.0f) ? th : NAN;   // 511 = not available
-        sh.navStatus = (uint8_t)(pr["NavigationalStatus"] | (int)NAV_UNDEFINED);
-    } else if (strcmp(mtype, "ShipStaticData") == 0) {
-        JsonObjectConst sd = m["ShipStaticData"];
-        const char* nm = sd["Name"] | (const char*)nullptr;
-        if (nm) { sh.name = nm; trimAis(sh.name); }
-        sh.type = (uint16_t)(sd["Type"] | 0);
-        const char* dst = sd["Destination"] | (const char*)nullptr;
-        if (dst) { sh.dest = dst; trimAis(sh.dest); }
-        JsonObjectConst dim = sd["Dimension"];
-        if (!dim.isNull()) {
-            sh.lengthM = (uint16_t)((dim["A"] | 0) + (dim["B"] | 0));
-            sh.beamM   = (uint16_t)((dim["C"] | 0) + (dim["D"] | 0));
-        }
-        if (sd["MaximumStaticDraught"].is<float>()) sh.draughtM = sd["MaximumStaticDraught"].as<float>();
-        JsonObjectConst eta = sd["Eta"];
-        if (!eta.isNull()) {
-            sh.etaDay  = (uint8_t)(eta["Day"]    | 0);
-            sh.etaHour = (uint8_t)(eta["Hour"]   | 24);
-            sh.etaMin  = (uint8_t)(eta["Minute"] | 60);
-        }
-    }
-
+    const uint32_t now = millis();
+    if (xSemaphoreTake(s_mutex, pdMS_TO_TICKS(50)) != pdTRUE) return;
+    // AIS_MAX_SHIPS protects RAM in a busy box; over it, the nearest vessels are kept.
+    openwaters::merge(_ships, doc, _lat, _lon, AIS_MAX_SHIPS, now);
     _lastMsgMs = now;
     _downSinceMs = now;
     _state = AIS_FEED_OK;
@@ -418,6 +336,6 @@ size_t AisClient::trackedCount() {
 }
 
 // --- TLS note ------------------------------------------------------------------
-// AIS_TLS_INSECURE=1 (default) accepts aisstream's cert without pinning — fine for a
+// AIS_TLS_INSECURE=1 (default) accepts the server's cert without pinning — fine for a
 // hobby device. arduinoWebSockets' beginSSL() on ESP32 connects without CA validation
 // unless beginSslWithCA() is used; to pin a root CA, switch to beginSslWithCA() here.

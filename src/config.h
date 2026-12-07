@@ -41,17 +41,16 @@ static const float RANGE_STEPS_NM[] = {2.0f, 5.0f, 10.0f, 20.0f, 40.0f};
 #define BRIGHTNESS_IDLE     25             // dimmed after no touch for IDLE_DIM_MS
 #define IDLE_DIM_MS         20000          // dim the screen after this long without a touch
 
-// ---------- AIS feed: aisstream.io (free, non-commercial WebSocket; closes 31 Dec 2026) ----------
-// Open ONE persistent secure WebSocket, send the subscription JSON once, then receive
-// PositionReport + ShipStaticData messages pushed in real time. See docs/DATA_SOURCE.md.
-#define AIS_HOST            "stream.aisstream.io"
+// ---------- AIS feed: Open Waters AIS (free for personal use, no key; openwaters.io/ais) ----------
+// Open ONE persistent secure WebSocket, send the bounding-box subscription, then receive
+// vessel messages pushed in real time. Protocol notes in feed_openwaters.h; see docs/DATA_SOURCE.md.
+// Anonymous limits (7 Dec 2026): 2 sockets per address, 20 messages/s, 100 square degrees.
+#define AIS_HOST            "ais.openwaters.io"
 #define AIS_PORT            443
-#define AIS_PATH            "/v0/stream"
-#define AIS_USER_AGENT      "CapsuleRadarMarine/0.1 (ESP32-S3 hobby; +https://github.com/socquique/capsule-radar-ais)"
+#define AIS_PATH            "/v1/stream"
+// Open Waters asks for the app's name and a contact URL in the User-Agent.
+#define AIS_USER_AGENT      "CapsuleRadarMarine/" FW_VERSION " (ESP32-S3 hobby; +https://github.com/socquique/capsule-radar-ais)"
 #define AIS_TLS_INSECURE    1               // 1 = setInsecure() (hobby). 0 = pin a root CA.
-// The API key is entered via the captive portal and stored in NVS — NEVER committed.
-// A compile-time fallback for bench testing only (leave empty for production builds):
-#define AIS_API_KEY_FALLBACK ""
 #define AIS_RECONNECT_MIN_MS  2000UL        // retry interval in the first minute without data
 #define AIS_RECONNECT_MID_MS  30000UL       // ...in the first ten minutes
 #define AIS_RECONNECT_MAX_MS  300000UL      // ...and after that
@@ -59,7 +58,7 @@ static const float RANGE_STEPS_NM[] = {2.0f, 5.0f, 10.0f, 20.0f, 40.0f};
 // for that, only a reboot helps. Never reboot just because the server is down.
 #define AIS_TLS_MIN_BLOCK     (20 * 1024)
 #define AIS_HEAP_REBOOT_MIN_UPTIME_MS (60UL * 60 * 1000)   // at most one such reboot an hour
-// Self-heal: aisstream can stay "connected" yet stream nothing. If no AIS message
+// Self-heal: a socket can stay "connected" yet stream nothing (seen with aisstream). If no AIS message
 // arrives for this long while connected, drop + reopen the socket (re-subscribes).
 #define AIS_STALE_RECONNECT_MS (8 * 60 * 1000)
 
