@@ -74,6 +74,8 @@ private:
     bool     _begun = false;
     volatile uint32_t _lastMsgMs = 0;
     volatile uint32_t _lastConnectMs = 0;
+    uint32_t _lastRxMs = 0;          // WebSocket: last frame of any kind (keepalive)
+    uint32_t _lastPingMs = 0;
     uint32_t _downSinceMs = 0;         // WebSocket: when the feed last worked (paces reconnects)
     uint32_t _nextPollMs = 0;
     uint32_t _pollFails = 0;

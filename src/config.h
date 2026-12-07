@@ -51,6 +51,12 @@ static const float RANGE_STEPS_NM[] = {2.0f, 5.0f, 10.0f, 20.0f, 40.0f};
 // Open Waters asks for the app's name and a contact URL in the User-Agent.
 #define AIS_USER_AGENT      "CapsuleRadarMarine/" FW_VERSION " (ESP32-S3 hobby; +https://github.com/socquique/capsule-radar-ais)"
 #define AIS_TLS_INSECURE    1               // 1 = setInsecure() (hobby). 0 = pin a root CA.
+// Keepalive, ours rather than the library's: its heartbeat pings the moment the socket opens and
+// allows 3 s for the pong, which waits behind the snapshot burst; and its miss counter is never
+// reset on reconnect, so after two misses every connection was dropped within seconds.
+#define AIS_WS_PING_MS        30000UL       // send a ping this often while connected
+#define AIS_WS_SILENT_MS      90000UL       // nothing at all received (vessel or pong) -> reconnect
+#define AIS_WS_LOOPS_PER_TICK 16            // drain up to this many frames per ais_task pass
 #define AIS_RECONNECT_MIN_MS  2000UL        // retry interval in the first minute without data
 #define AIS_RECONNECT_MID_MS  30000UL       // ...in the first ten minutes
 #define AIS_RECONNECT_MAX_MS  300000UL      // ...and after that

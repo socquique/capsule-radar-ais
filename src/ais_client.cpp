@@ -55,7 +55,7 @@ void AisClient::begin(const AisConfig& cfg, double homeLat, double homeLon, floa
     s_ws.setExtraHeaders("User-Agent: " AIS_USER_AGENT);
     s_ws.onEvent(AisClient::eventTrampoline);
     s_ws.setReconnectInterval(AIS_RECONNECT_MIN_MS);   // loop() widens it while the feed stays down
-    s_ws.enableHeartbeat(15000, 3000, 2);          // ping every 15 s; drop after 2 missed pongs
+    // No enableHeartbeat(): loop() keeps the socket alive itself (see AIS_WS_PING_MS).
     _begun = true;
     _state = AIS_FEED_CONNECTING;
     _downSinceMs = millis();
@@ -107,7 +107,18 @@ void AisClient::loop() {
     s_ws.setReconnectInterval(down < 60000UL  ? AIS_RECONNECT_MIN_MS :
                               down < 600000UL ? AIS_RECONNECT_MID_MS : AIS_RECONNECT_MAX_MS);
     if (!_connected && _state == AIS_FEED_CONNECTING && down > 60000UL) _state = AIS_FEED_UNREACHABLE;
-    s_ws.loop();
+    // One call handles at most one frame. The snapshot after a subscribe is hundreds of frames,
+    // so drain several per pass; with nothing waiting each call returns at once.
+    for (int i = 0; i < AIS_WS_LOOPS_PER_TICK; ++i) s_ws.loop();
+
+    if (_connected) {
+        const uint32_t t = millis();         // not `now`: the frames just handled may be newer
+        if ((int32_t)(t - _lastPingMs) >= (int32_t)AIS_WS_PING_MS) { s_ws.sendPing(); _lastPingMs = t; }
+        if ((int32_t)(t - _lastRxMs) > (int32_t)AIS_WS_SILENT_MS) {
+            Serial.println("[ais] nothing received for 90 s (not even a pong) -> reconnecting");
+            forceReconnect();
+        }
+    }
 }
 
 bool AisClient::fresh() const {
@@ -242,6 +253,7 @@ void AisClient::forceReconnect() {
     s_ws.disconnect();
     s_ws.beginSSL(AIS_HOST, AIS_PORT, AIS_PATH);   // re-initiate; CONNECTED -> re-subscribe
     _lastConnectMs = millis();                      // reset the staleness clock
+    _lastRxMs = _lastConnectMs;
 }
 
 // Send the bounding-box subscription; it replaces any earlier one on this socket.
@@ -261,7 +273,7 @@ void AisClient::onEvent(int type, uint8_t* payload, size_t length) {
     switch ((WStype_t)type) {
         case WStype_CONNECTED:
             _connected = true;
-            _lastConnectMs = millis();
+            _lastConnectMs = _lastRxMs = _lastPingMs = millis();
             Serial.println("[ais] WebSocket connected");
             sendSubscription();
             break;
@@ -272,7 +284,11 @@ void AisClient::onEvent(int type, uint8_t* payload, size_t length) {
             break;
         case WStype_TEXT:
         case WStype_BIN:                 // aisstream sent BINARY frames; Open Waters sends TEXT
+            _lastRxMs = millis();
             ingest((const char*)payload, length);
+            break;
+        case WStype_PONG:
+            _lastRxMs = millis();
             break;
         case WStype_ERROR:
             Serial.println("[ais] WebSocket error");
