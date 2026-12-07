@@ -1,6 +1,6 @@
 // Capsule Radar — Marine (AIS) — entry point / glue.
 // Same board + plumbing as the aircraft Capsule Radar; the network layer (ais_client) is
-// either a WSS WebSocket to aisstream or HTTP polling of a local AIS-catcher receiver.
+// either a WSS WebSocket to Open Waters AIS or HTTP polling of a local AIS-catcher receiver.
 //   Core 0 (ais_task): WiFi keepalive + feed pump (AisClient owns the vessel table,
 //                       updated under a mutex).
 //   Core 1 (loop):     LVGL render; reads vessels via AisClient::snapshot(); HUD;
@@ -58,7 +58,6 @@ static volatile uint32_t    g_rebootAtMs = 0;                      // !=0: reboo
 static String               g_tz = TZ_STR;                         // POSIX timezone (web-configurable, NVS)
 static WiFiManagerParameter *g_rxAddrParam = nullptr;              // captive-portal fields: receiver address + key
 static WiFiManagerParameter *g_rxKeyParam  = nullptr;
-static WiFiManagerParameter *g_apiKeyParam = nullptr;              // ...and the aisstream key
 
 // Web-selectable time zones (label + POSIX TZ). Copied from the aircraft project.
 static const struct { const char *label; const char *tz; int offMin; int dst; } TZOPTS[] = {
@@ -99,7 +98,7 @@ static void ais_task(void*) {
 
         // self-heal: if the internal heap stays too fragmented for a TLS handshake, only a reboot
         // helps. A feed that is merely down (or not configured) must never trigger this.
-        const bool needsTls = conn && g_ais.source() == AIS_SRC_STREAM && g_ais.configured() && !g_ais.connected();
+        const bool needsTls = conn && g_ais.source() == AIS_SRC_OPENWATERS && g_ais.configured() && !g_ais.connected();
         if (!needsTls || heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) >= AIS_TLS_MIN_BLOCK)
             lastTlsOk = millis();
         else if (millis() - lastTlsOk > 180000UL && millis() > AIS_HEAP_REBOOT_MIN_UPTIME_MS) {
@@ -109,7 +108,7 @@ static void ais_task(void*) {
         }
         // stale-feed self-heal: socket "connected" but no AIS message for a long time
         // (seen after aisstream outages) -> drop + reopen to force a fresh subscription.
-        if (conn && g_ais.source() == AIS_SRC_STREAM && g_ais.connected() &&
+        if (conn && g_ais.source() == AIS_SRC_OPENWATERS && g_ais.connected() &&
             (millis() - g_ais.lastActivityMs()) > (uint32_t)AIS_STALE_RECONNECT_MS) {
             g_ais.forceReconnect();
         }
@@ -134,11 +133,12 @@ static void loadSettings() {
     g_trailLen         = p.getInt("traillen", 2);
     g_idleDimMs        = p.getUInt("idledim", IDLE_DIM_MS);
     g_tz               = p.getString("tz", TZ_STR);
-    g_feed.streamKey   = p.getString("aiskey", AIS_API_KEY_FALLBACK);
     g_feed.rxAddress   = p.getString("rxaddr", "");
     g_feed.rxKey       = p.getString("rxkey", "");
-    // Existing devices keep aisstream; without a key there is no way to get one any more.
-    g_feed.source      = p.getInt("source", g_feed.streamKey.length() ? AIS_SRC_STREAM : AIS_SRC_CATCHER);
+    // A receiver wins when there is one; otherwise Open Waters, which needs nothing set up.
+    // Source 0 was aisstream (closes 31 Dec 2026): those devices move to Open Waters.
+    g_feed.source      = p.getInt("source", g_feed.rxAddress.length() ? AIS_SRC_CATCHER : AIS_SRC_OPENWATERS);
+    if (g_feed.source == AIS_SRC_CATCHER && g_feed.rxAddress.length() == 0) g_feed.source = AIS_SRC_OPENWATERS;
     p.end();
     g_settings.colorMode = g_colorMode;
 }
@@ -319,23 +319,22 @@ static void handleRoot() {
         "<p style='font-size:13px;margin:0 0 4px'>Status: <b>%s</b></p>"
         "<label>Source</label><select name=source onchange='fs(this.value)'>"
         "<option value=1%s>My own receiver (AIS-catcher)</option>"
-        "<option value=0%s>aisstream.io (closes 31 Dec 2026)</option></select>"
+        "<option value=0%s>Open Waters (online, nothing to set up)</option></select>"
         "<div id=s1%s><label>Receiver address</label>"
         "<input name=rxaddr value='%s' maxlength=80 placeholder='192.168.1.50:8119' autocapitalize=off autocorrect=off>"
         "<div class=h>The computer running AIS-catcher 0.71 or newer, on this network, with its API switched on. "
         "<a href='https://docs.aiscatcher.org/managed/api/' target=_blank style='color:#9affc8'>How to set it up</a></div>"
         "<label>Receiver key &mdash; if it asks for one</label>"
         "<input name=rxkey type=password autocomplete=off maxlength=128 placeholder='%s'>%s</div>"
-        "<div id=s0%s><label>aisstream.io API key</label>"
-        "<input name=aiskey type=password autocomplete=off maxlength=128 placeholder='%s'>%s"
-        "<div class=h>aisstream.io no longer gives out new keys and shuts down on 31 December 2026.</div></div>",
+        "<div id=s0%s><div class=h>Free AIS data from "
+        "<a href='https://openwaters.io/ais/' target=_blank style='color:#9affc8'>Open Waters</a>. Good in Norway, "
+        "Finland and near its volunteer receivers; elsewhere there may be few ships or none. Your own receiver "
+        "always works.</div></div>",
         g_ais.stateText(), rx ? " selected" : "", rx ? "" : " selected",
         rx ? "" : " hidden", g_feed.rxAddress.c_str(),
         g_feed.rxKey.length() ? "saved - leave empty to keep it" : "none",
         g_feed.rxKey.length() ? "<label><input type=checkbox class=ck name=rxkeydel value=1>Forget the saved key</label>" : "",
-        rx ? " hidden" : "",
-        g_feed.streamKey.length() ? "saved - leave empty to keep it" : "none",
-        g_feed.streamKey.length() ? "<label><input type=checkbox class=ck name=aiskeydel value=1>Forget the saved key</label>" : "");
+        rx ? " hidden" : "");
 
     static const size_t BUFSZ = 16384;
     static char *buf = (char *)ps_malloc(BUFSZ);   // PSRAM: keep this big page off the scarce internal heap
@@ -458,9 +457,9 @@ static String cleanRxAddress(const String &text) {
 static void handleSave() {
     Preferences p;
     p.begin(NVS_NS, false);
-    saveKey(p, "aiskey", g_web.arg("aiskey"), g_web.hasArg("aiskeydel"));
+    p.remove("aiskey");                                          // aisstream's key: no longer used
     saveKey(p, "rxkey",  g_web.arg("rxkey"),  g_web.hasArg("rxkeydel"));
-    if (g_web.hasArg("source")) p.putInt("source", g_web.arg("source").toInt() == AIS_SRC_STREAM ? AIS_SRC_STREAM : AIS_SRC_CATCHER);
+    if (g_web.hasArg("source")) p.putInt("source", g_web.arg("source").toInt() == AIS_SRC_CATCHER ? AIS_SRC_CATCHER : AIS_SRC_OPENWATERS);
     bool badAddr = false;
     if (g_web.hasArg("rxaddr")) {
         String typed = g_web.arg("rxaddr"); typed.trim();
@@ -659,15 +658,14 @@ void setup() {
     g_wm.setConfigPortalBlocking(false);
     g_wm.setTitle("Capsule Radar Marine");
     static WiFiManagerParameter feedHint(
-        "<p style='font-size:13px;margin:8px 0 0'><b>Ship data.</b> Fill in one, or leave all empty and do it "
-        "later at capsule-marine.local. aisstream.io gives out no new keys and closes on 31 December 2026.</p>");
+        "<p style='font-size:13px;margin:8px 0 0'><b>Ship data.</b> If you run your own AIS-catcher receiver, "
+        "enter it here or later at capsule-marine.local. Without one, the radar uses Open Waters online: good "
+        "in Norway, Finland and near its volunteers, sparse elsewhere.</p>");
     g_wm.addParameter(&feedHint);
     g_rxAddrParam = new WiFiManagerParameter("rxaddr", "AIS-catcher receiver, e.g. 192.168.1.50:8119", g_feed.rxAddress.c_str(), 80);
     g_rxKeyParam  = new WiFiManagerParameter("rxkey",  "Receiver key (if it asks for one)", "", 128);
-    g_apiKeyParam = new WiFiManagerParameter("aiskey", "aisstream.io API key", "", 128);   // empty keeps the saved key
     g_wm.addParameter(g_rxAddrParam);
     g_wm.addParameter(g_rxKeyParam);
-    g_wm.addParameter(g_apiKeyParam);
     g_wm.setCustomHeadElement(
         "<style>body{background:#06100a;color:#cdd6d1;font-family:system-ui,sans-serif}"
         "h1,h2,h3{color:#1dff86}button,input[type=submit],.btn{background:#1dff86!important;color:#04140b!important;"
@@ -677,10 +675,8 @@ void setup() {
     g_wm.setSaveConfigCallback([]() {
         // persist the feed fields entered in the portal, then reboot for a clean web/mDNS start
         Preferences p; p.begin(NVS_NS, false);
-        saveKey(p, "aiskey", g_apiKeyParam->getValue(), false);
         saveKey(p, "rxkey",  g_rxKeyParam->getValue(),  false);
         const String addr = cleanRxAddress(g_rxAddrParam->getValue());
-        if (strlen(g_apiKeyParam->getValue()) > 0) p.putInt("source", AIS_SRC_STREAM);
         if (addr.length() && addr != g_feed.rxAddress) {          // a receiver typed in now wins
             p.putString("rxaddr", addr);
             p.putInt("source", AIS_SRC_CATCHER);
@@ -724,7 +720,13 @@ void setup() {
     Serial.println("setup done");
 }
 
+#ifdef PERF_LOG
+static uint32_t s_perfUpdUs = 0, s_perfLoopMaxUs = 0, s_perfSlow = 0, s_perfLoops = 0, s_perfSumUs = 0;
+#endif
 void loop() {
+#ifdef PERF_LOG
+    const uint32_t perfT0 = micros();
+#endif
     display::loop();
     g_wm.process();
     g_web.handleClient();
@@ -747,8 +749,14 @@ void loop() {
     if (millis() - lastSnap > 1000) {            // ships move slowly: 1 Hz render cadence is plenty
         lastSnap = millis();
         g_ais.snapshot(g_snap);                  // copies + expires under the mutex
+#ifdef PERF_LOG
+        const uint32_t u0 = micros();
+#endif
         radar::update(g_snap, g_settings);
         ui_on_data_updated();
+#ifdef PERF_LOG
+        s_perfUpdUs = micros() - u0 > s_perfUpdUs ? micros() - u0 : s_perfUpdUs;
+#endif
         checkAudioEvents();
     }
 
@@ -782,6 +790,7 @@ void loop() {
         else if (wifiUp) snprintf(net, sizeof(net), "Configure at\ncapsule-marine.local\n%s", WiFi.localIP().toString().c_str());
         else        snprintf(net, sizeof(net), "WiFi setup:\njoin CapsuleMarine-Setup");
         ui_set_netinfo(net);
+        ui_set_credit(g_ais.source() == AIS_SRC_OPENWATERS ? "Ship data: Open Waters AIS" : "");
         const bool bpresent = battery_present();
         ui_set_battery(battery_percent(), battery_charging(), bpresent);
         g_onBattery = bpresent && !battery_charging();
@@ -816,4 +825,21 @@ void loop() {
     }
 
     delay(5);
+#ifdef PERF_LOG
+    {   // timing of this loop pass: LVGL render + 1 Hz data update (PERF_LOG builds only)
+        const uint32_t us = micros() - perfT0;
+        s_perfLoops++; s_perfSumUs += us;
+        if (us > s_perfLoopMaxUs) s_perfLoopMaxUs = us;
+        if (us > 50000) s_perfSlow++;
+        static uint32_t last = 0;
+        if (millis() - last > 5000) {
+            last = millis();
+            Serial.printf("[perf] drawn %d | loop avg %lu us max %lu us, >50 ms %lu of %lu | update max %lu us\n",
+                          radar::count(), (unsigned long)(s_perfSumUs / (s_perfLoops ? s_perfLoops : 1)),
+                          (unsigned long)s_perfLoopMaxUs, (unsigned long)s_perfSlow, (unsigned long)s_perfLoops,
+                          (unsigned long)s_perfUpdUs);
+            s_perfLoopMaxUs = s_perfSlow = s_perfLoops = s_perfSumUs = s_perfUpdUs = 0;
+        }
+    }
+#endif
 }

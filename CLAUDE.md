@@ -49,12 +49,17 @@ the working LC76G I2C driver is in `PlaneRadar2.0/src/gps.*`.)
 - WiFi / WiFiClientSecure / Preferences / WiFiManager / ArduinoOTA (built-in / same as Capsule Radar).
 
 ## Data source — AIS (full detail in docs/DATA_SOURCE.md)
-> ⚠️ **aisstream closes on 31 Dec 2026** and gives out no new keys. The firmware also polls a local **AIS-catcher**
-> receiver over HTTP (`feed_catcher.*`). An online replacement is undecided: `docs/research/fuentes-ais-2027.md`.
-**Primary: [aisstream.io](https://aisstream.io)** — a **FREE WebSocket AIS feed** (needs a free API
-key; non-commercial). Connect to `wss://stream.aisstream.io/v0/stream`, send a JSON subscription with
-your API key + a **bounding box** around home, then receive `PositionReport` / `ShipStaticData`
-messages pushed in real time. Merge them by **MMSI** into the `Ship` list.
+Two sources, picked on the config page (`AisConfig.source`), one vessel table:
+- **Your own AIS-catcher receiver** on the local network, polled over HTTP (`feed_catcher.*`). The
+  only source that doesn't depend on someone else's server.
+- **Open Waters AIS** (plan B online, chosen 7-dic-2026): `wss://ais.openwaters.io/v1/stream`, no account
+  or key, subscribe to a **bounding box** around home, vessel messages pushed in real time (`feed_openwaters.*`).
+  Used whenever no receiver address is set. Credit "Open Waters AIS" on the Stats view (required).
+  ⚠️ Coverage: good in Norway/Finland and near its volunteers; Open Waters drops AISHub by ~15 Dec 2026
+  and aisstream closes 31 Dec, so places like Dénia go nearly empty. **Pelyr** (per-user key) is the
+  candidate third source, waiting on their answer about coverage after 1 Jan:
+  `docs/research/fuentes-ais-2027.md`.
+- aisstream.io (the original source) closes on 31 Dec 2026; its code is gone, NVS source 0 now means Open Waters.
 
 Key differences from ADS-B:
 - **WebSocket push, not HTTP polling** — keep a persistent WSS connection alive on core 0.
@@ -62,7 +67,7 @@ Key differences from ADS-B:
 - Coverage is **terrestrial-receiver based** → best near coasts / busy waterways; open ocean is sparse.
 - AIS gives you the **ship's name**, type, and **navigation status** (under way / at anchor / moored)
   — richer than ADS-B. Ships also move slowly → longer trails, gentler update cadence.
-- Be polite + honest User-Agent; respect aisstream's free-tier / non-commercial terms (this project
+- Be polite + honest User-Agent (`AIS_USER_AGENT`); respect the feed's free / non-commercial terms (this project
   qualifies). Fallbacks: a self-hosted AIS receiver (RTL-SDR/dAISy → NMEA) is a future option.
 
 ## Architecture (full detail in docs/ARCHITECTURE.md)
@@ -86,10 +91,12 @@ capsule-radar-ais/
 ├─ README.md
 ├─ platformio.ini        ← copy from PlaneRadar2.0, add the WebSockets lib
 ├─ src/
-│  ├─ config.h           ← copy pins from PlaneRadar2.0; AIS box size, aisstream host/key handling
+│  ├─ config.h           ← pins; AIS box size, Open Waters host, receiver polling
 │  ├─ geo.h              ← copy as-is
 │  ├─ ship.h             ← Ship data model (replaces aircraft.h)
-│  ├─ ais_client.h/.cpp  ← NEW: WSS connect to aisstream + parse AIS JSON (replaces adsb_client)
+│  ├─ ais_client.h/.cpp  ← the feed: Open Waters WSS or AIS-catcher HTTP, one vessel table
+│  ├─ feed_openwaters.*  ← Open Waters protocol (portable, host-tested)
+│  ├─ feed_catcher.*     ← AIS-catcher API (portable, host-tested)
 │  ├─ radar_view.h/.cpp  ← adapt from PlaneRadar2.0 (ship glyph + type/status colours)
 │  ├─ ui.h/.cpp          ← adapt (Radar/List/Stats + ship detail card)
 │  ├─ display/touch/imu/rtc/battery/audio  ← copy from PlaneRadar2.0
@@ -117,4 +124,4 @@ capsule-radar-ais/
 - HTTPS/WSS: `setInsecure()` is acceptable for a hobby device; note the choice in code.
 - The AIS API is free / non-commercial — gentle use, honest User-Agent, respect its terms. Keep the
   device firmware open-source (MIT, like Capsule Radar). Don't commercialize (data-licence terms).
-- **Store the aisstream API key in NVS**, entered via the captive portal / web config — never commit it.
+- **Store any key (AIS-catcher receiver, a future Pelyr key) in NVS**, entered via the captive portal / web config — never commit it.

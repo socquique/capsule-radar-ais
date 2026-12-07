@@ -3,7 +3,7 @@
 Mirror Capsule Radar's polish, re-themed for vessels.
 
 ## Core
-- **Live ship traffic** from a local AIS-catcher receiver, or aisstream.io until it closes on 31 Dec 2026.
+- **Live ship traffic** from a local AIS-catcher receiver, or online from Open Waters AIS (no key; coverage varies).
 - Vessels drawn as **ship glyphs rotated by course (COG)**, colour-coded by **nav status** or
   **ship type**, with fading **trails** and an animated **sweep**.
 - Out-of-range vessels as **edge markers** pointing their way (reuse the aircraft behaviour).

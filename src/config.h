@@ -3,7 +3,7 @@
 // Sibling of the aircraft "Capsule Radar". The pin map, panel gaps, touch driver and
 // which peripherals exist all live in a per-board header (see the Board section below).
 
-#define FW_VERSION "0.2.0"   // shown on the web config page + Stats screen; bump on release
+#define FW_VERSION "0.3.0"   // shown on the web config page + Stats screen; bump on release
 
 // ---------- Home location (default: Dénia, Spain — coastal, good AIS coverage) ----------
 // Overridable at runtime via the captive portal (stored in NVS).
@@ -22,6 +22,9 @@ static const float RANGE_STEPS_NM[] = {2.0f, 5.0f, 10.0f, 20.0f, 40.0f};
 // slowly, so expire gently — don't drop a vessel that simply went quiet at anchor.
 #define SHIP_STALE_MS       (12 * 60 * 1000)   // drop vessels not seen in ~12 min
 #define AIS_MAX_SHIPS       100                // hard cap parsed/kept (protect RAM in busy harbours)
+#ifndef RADAR_MAX_DRAWN
+#define RADAR_MAX_DRAWN     60                 // nearest vessels drawn on the scope and in the list (was 20; +8% loop time on a 1.75)
+#endif
 
 // Colour mode: 0 = by navigation status (under way / anchored / moored / fishing / sailing),
 // 1 = by ship type category (cargo / tanker / passenger / fishing / sailing / service / other).
@@ -41,17 +44,22 @@ static const float RANGE_STEPS_NM[] = {2.0f, 5.0f, 10.0f, 20.0f, 40.0f};
 #define BRIGHTNESS_IDLE     25             // dimmed after no touch for IDLE_DIM_MS
 #define IDLE_DIM_MS         20000          // dim the screen after this long without a touch
 
-// ---------- AIS feed: aisstream.io (free, non-commercial WebSocket; closes 31 Dec 2026) ----------
-// Open ONE persistent secure WebSocket, send the subscription JSON once, then receive
-// PositionReport + ShipStaticData messages pushed in real time. See docs/DATA_SOURCE.md.
-#define AIS_HOST            "stream.aisstream.io"
+// ---------- AIS feed: Open Waters AIS (free for personal use, no key; openwaters.io/ais) ----------
+// Open ONE persistent secure WebSocket, send the bounding-box subscription, then receive
+// vessel messages pushed in real time. Protocol notes in feed_openwaters.h; see docs/DATA_SOURCE.md.
+// Anonymous limits (7 Dec 2026): 2 sockets per address, 20 messages/s, 100 square degrees.
+#define AIS_HOST            "ais.openwaters.io"
 #define AIS_PORT            443
-#define AIS_PATH            "/v0/stream"
-#define AIS_USER_AGENT      "CapsuleRadarMarine/0.1 (ESP32-S3 hobby; +https://github.com/socquique/capsule-radar-ais)"
+#define AIS_PATH            "/v1/stream"
+// Open Waters asks for the app's name and a contact URL in the User-Agent.
+#define AIS_USER_AGENT      "CapsuleRadarMarine/" FW_VERSION " (ESP32-S3 hobby; +https://github.com/socquique/capsule-radar-ais)"
 #define AIS_TLS_INSECURE    1               // 1 = setInsecure() (hobby). 0 = pin a root CA.
-// The API key is entered via the captive portal and stored in NVS — NEVER committed.
-// A compile-time fallback for bench testing only (leave empty for production builds):
-#define AIS_API_KEY_FALLBACK ""
+// Keepalive, ours rather than the library's: its heartbeat pings the moment the socket opens and
+// allows 3 s for the pong, which waits behind the snapshot burst; and its miss counter is never
+// reset on reconnect, so after two misses every connection was dropped within seconds.
+#define AIS_WS_PING_MS        30000UL       // send a ping this often while connected
+#define AIS_WS_SILENT_MS      90000UL       // nothing at all received (vessel or pong) -> reconnect
+#define AIS_WS_LOOPS_PER_TICK 16            // drain up to this many frames per ais_task pass
 #define AIS_RECONNECT_MIN_MS  2000UL        // retry interval in the first minute without data
 #define AIS_RECONNECT_MID_MS  30000UL       // ...in the first ten minutes
 #define AIS_RECONNECT_MAX_MS  300000UL      // ...and after that
@@ -59,7 +67,7 @@ static const float RANGE_STEPS_NM[] = {2.0f, 5.0f, 10.0f, 20.0f, 40.0f};
 // for that, only a reboot helps. Never reboot just because the server is down.
 #define AIS_TLS_MIN_BLOCK     (20 * 1024)
 #define AIS_HEAP_REBOOT_MIN_UPTIME_MS (60UL * 60 * 1000)   // at most one such reboot an hour
-// Self-heal: aisstream can stay "connected" yet stream nothing. If no AIS message
+// Self-heal: a socket can stay "connected" yet stream nothing (seen with aisstream). If no AIS message
 // arrives for this long while connected, drop + reopen the socket (re-subscribes).
 #define AIS_STALE_RECONNECT_MS (8 * 60 * 1000)
 

@@ -56,5 +56,5 @@ jobs:
             Open `http://capsule-marine.local/update` on the device and upload this file.
             (Do **not** upload the merged image there.)
 
-            After flashing, enter your WiFi and your AIS-catcher receiver address (or an
-            existing **aisstream.io** key, until 31 December 2026) in the `CapsuleMarine-Setup` portal.
+            After flashing, enter your WiFi and, if you have one, your AIS-catcher receiver address
+            in the `CapsuleMarine-Setup` portal. Without a receiver the radar uses Open Waters AIS (no key).

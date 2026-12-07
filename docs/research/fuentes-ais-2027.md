@@ -1,5 +1,7 @@
 # Fuentes AIS después de aisstream (investigado el 3-dic-2026)
 
+Estado (7-dic-2026): Pelyr sigue sin contestar. Elegido el plan B: receptor local como fuente principal y Open Waters (`/v1/stream`, sin clave) como segunda, ya en el firmware (rama `feed-openwaters`). Pelyr entraría como tercera fuente si confirma la cobertura.
+
 Estado (3-dic-2026): correo enviado a Pelyr, sin respuesta todavía. Ya hechos en el firmware: quitar el reinicio, el sondeo HTTP y el receptor local AIS-catcher. Pelyr no está programado. Probado en una 1.75 con un receptor simulado: barcos, clave, límite, nombre `.local`, portal, actualización por WiFi, y 80 minutos seguidos con un corte de 4 sin reinicios ni pérdida de memoria. Falta un AIS-catcher real.
 
 ## Conclusión

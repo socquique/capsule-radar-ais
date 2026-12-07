@@ -1,6 +1,6 @@
 #pragma once
 // AIS feed client: keeps the mutex-guarded vessel table, filled from one of two sources.
-//   AIS_SRC_STREAM  - aisstream.io, ONE persistent secure WebSocket (closes 31 Dec 2026)
+//   AIS_SRC_OPENWATERS - Open Waters AIS, ONE persistent secure WebSocket, no key needed
 //   AIS_SRC_CATCHER - an AIS-catcher receiver on the local network, polled over HTTP
 // See docs/DATA_SOURCE.md.
 //
@@ -12,21 +12,21 @@
 #include "ship.h"
 #include "feed_catcher.h"
 
-enum AisSource { AIS_SRC_STREAM = 0, AIS_SRC_CATCHER = 1 };
+// 0 was aisstream.io (closes 31 Dec 2026); devices that saved it now get Open Waters.
+enum AisSource { AIS_SRC_OPENWATERS = 0, AIS_SRC_CATCHER = 1 };
 
 enum AisFeedState {
-    AIS_FEED_NOT_SET = 0,     // no key / no receiver address yet
+    AIS_FEED_NOT_SET = 0,     // no receiver address yet
     AIS_FEED_CONNECTING,
     AIS_FEED_OK,
     AIS_FEED_UNREACHABLE,
     AIS_FEED_BAD_KEY,
     AIS_FEED_LIMITED,         // told to slow down (HTTP 429)
-    AIS_FEED_BAD_REPLY,       // answered, but not with a vessel list
+    AIS_FEED_BAD_REPLY,       // answered, but not with vessels (or refused the request)
 };
 
 struct AisConfig {
-    int    source = AIS_SRC_STREAM;
-    String streamKey;         // aisstream API key
+    int    source = AIS_SRC_OPENWATERS;
     String rxAddress;         // AIS-catcher "host[:port]"
     String rxKey;             // AIS-catcher key (optional)
 };
@@ -59,7 +59,7 @@ public:
 private:
     void sendSubscription();
     void onEvent(int type, uint8_t* payload, size_t length);   // WStype_t as int
-    void ingest(const char* json, size_t len);                 // parse one AIS frame
+    void ingest(const char* json, size_t len);                 // parse one Open Waters frame
     static void eventTrampoline(int type, uint8_t* payload, size_t length);
     void pollCatcher();
     void area(double& lat, double& lon, float& rangeNm);        // consistent copy
@@ -74,6 +74,8 @@ private:
     bool     _begun = false;
     volatile uint32_t _lastMsgMs = 0;
     volatile uint32_t _lastConnectMs = 0;
+    uint32_t _lastRxMs = 0;          // WebSocket: last frame of any kind (keepalive)
+    uint32_t _lastPingMs = 0;
     uint32_t _downSinceMs = 0;         // WebSocket: when the feed last worked (paces reconnects)
     uint32_t _nextPollMs = 0;
     uint32_t _pollFails = 0;

@@ -1,13 +1,17 @@
 # Data source — AIS
 
 Two sources, picked on the config page (`AisConfig.source`). Both fill the same vessel table.
+Without a receiver address the radar uses Open Waters, so a new device shows ships (where
+there is coverage) with nothing typed in.
 
-| | AIS-catcher on the local network | aisstream.io |
+| | AIS-catcher on the local network | Open Waters AIS |
 |---|---|---|
 | Transport | plain HTTP, every 10 s (`AIS_RX_POLL_MS`) | secure WebSocket, push |
-| Class B boats | yes | not requested |
-| Needs | a receiver and AIS-catcher 0.71+ | an API key; no new ones, **closes 31 Dec 2026** |
+| Class B boats | yes | yes |
+| Needs | a receiver and AIS-catcher 0.71+ | nothing (no account, no key) |
+| Coverage | what your antenna hears | Norway, Finland, volunteer receivers; sparse elsewhere from mid-Dec 2026 |
 
+aisstream.io, the original online source, closes on 31 Dec 2026; source 0 in NVS now means Open Waters.
 Research on online replacements: [research/fuentes-ais-2027.md](research/fuentes-ais-2027.md) (Spanish).
 
 ## AIS-catcher (local receiver)
@@ -26,71 +30,54 @@ with `Authorization: Bearer <key>` if the server asks for one.
 - Parsing and merging are portable (`feed_catcher.*`), tested by `pio test -e native_test`.
   `tools/mock_aiscatcher.py` stands in for a receiver.
 
-## aisstream.io (free WebSocket, until 31 December 2026)
-- Sign-ups and new API keys are closed.
-- Endpoint: **`wss://stream.aisstream.io/v0/stream`** (secure WebSocket — needs `WiFiClientSecure`).
-- You **open one persistent WebSocket**, send a **subscription** JSON as the first message, then the
-  server **pushes** AIS messages as they arrive. No polling.
+## Open Waters AIS (free WebSocket, no key)
+[openwaters.io/ais](https://openwaters.io/ais/), API docs at [openwaters.io/api/ais](https://openwaters.io/api/ais/).
+Free for personal use; commercial use needs a paid plan. Checked against the live server on 7 Dec 2026.
 
-### Subscription message (send once, right after connect)
-```json
-{
-  "APIKey": "<YOUR_KEY>",
-  "BoundingBoxes": [ [ [latMin, lonMin], [latMax, lonMax] ] ],
-  "FilterMessageTypes": ["PositionReport", "ShipStaticData"]
-}
-```
-- `BoundingBoxes` is a list of boxes; each box is `[[south-west lat,lon],[north-east lat,lon]]`.
-  Build it from the home position ± a delta (≈ range in nm → degrees: 1° lat ≈ 60 nm;
-  1° lon ≈ 60·cos(lat) nm). Re-send the subscription if the user changes home/range.
-- You can also filter by MMSI (`FiltersShipMMSI`) — not needed for an area radar.
-- ⚠️ If the subscription is malformed or the key is bad, the server sends an **error message**
-  then closes — log it. Reconnect with backoff on any close.
+- Endpoint: **`wss://ais.openwaters.io/v1/stream`**. Anonymous limits: 2 sockets per address,
+  20 messages/s (excess is thinned), 100 square degrees of boxes, 20 connects/min. The largest
+  range (40 nm, box half-side 60 nm) is about 5 square degrees.
+- The User-Agent must name the app and a contact URL (`AIS_USER_AGENT`). arduinoWebSockets
+  always adds its own generic one; ours goes first through `setExtraHeaders()`, and the server
+  accepts the pair.
+- The server greets with `{"type":"welcome",...}`. We send, right after connecting:
+  ```json
+  {"type":"subscribe","bbox":[[minLat,minLon,maxLat,maxLon]],"snapshot":true}
+  ```
+  A new subscribe **replaces** the previous one (home or range changes just send another).
+  `snapshot` replays what the server already knows about the box, names included, so the table
+  fills at once instead of waiting minutes for each ship's static report.
+- Each vessel message:
+  ```json
+  {"type":"event","mmsi":224137460,"msg_type":"PositionReport","lat":41.1797,"lon":1.9482,
+   "source":"udp:...","message":{"Sog":2.4,"Cog":70,"TrueHeading":511,"NavigationalStatus":7,...}}
+  ```
+  `message` keeps aisstream's field names. Types used: `PositionReport` (1-3),
+  `StandardClassBPositionReport` (18), `ExtendedClassBPositionReport` (19), `ShipStaticData` (5),
+  `StaticDataReport` (24; part A has the name, part B type and size). The top-level `lat`/`lon`
+  is on every event, static ones included. "Not available" values (Sog 102.3, Cog 360,
+  heading 511, lat 91, draught 0, ETA day 0) leave the field unknown.
+- A refused request: `{"type":"error","error":"bbox not allowed for this key"}`. The status
+  then reads "Open Waters refused the request".
+- About 750 bytes a message, text frames.
+- Over `AIS_MAX_SHIPS` a new vessel takes the place of the farthest one if it is nearer: a
+  snapshot arrives in MMSI order, not by distance.
+- Parsing and merging are portable (`feed_openwaters.*`), tested by `pio test -e native_test`
+  with real frames.
 
-### Incoming message shape
-Every message has a `MessageType`, a `MetaData` block, and a typed `Message` payload:
-```json
-{
-  "MessageType": "PositionReport",
-  "MetaData": { "MMSI": 211234560, "ShipName": "EXAMPLE NAME   ",
-                "latitude": 38.81, "longitude": 0.12, "time_utc": "2026-06-22 ..." },
-  "Message": { "PositionReport": {
-       "UserID": 211234560, "Latitude": 38.81, "Longitude": 0.12,
-       "Cog": 187.4, "Sog": 6.2, "TrueHeading": 186, "NavigationalStatus": 0,
-       "RateOfTurn": 0 } }
-}
-```
-Use **`MetaData.MMSI`** as the key (also in `Message.*.UserID`). `MetaData.latitude/longitude` and
-`time_utc` are convenient (present on every message).
+### Terms and credit
+- Attribution is required: the Stats view shows "Ship data: Open Waters AIS".
+- Each record carries a `source` and `license`; passing records on to others is redistribution,
+  with per-source terms. The radar only displays them.
 
-### Fields we use
-**PositionReport** (the live track):
-- `Latitude`, `Longitude` — position (project with `geo.*`).
-- `Cog` — course over ground (deg) → **glyph rotation**.
-- `Sog` — speed over ground (**knots**).
-- `TrueHeading` — heading (deg, 511 = not available; fall back to Cog).
-- `NavigationalStatus` — 0 under way using engine · 1 at anchor · 5 moored · 7 fishing · 8 under way
-  sailing · 15 undefined (full table in the AIS spec) → **colour / icon**.
-- `RateOfTurn` — optional.
-
-**ShipStaticData** (slower-changing identity — merge by MMSI):
-- `Name` (also `MetaData.ShipName`) — vessel name. Trim trailing spaces / `@`.
-- `Type` — ship type code (e.g. 70-79 cargo, 80-89 tanker, 60-69 passenger, 30 fishing, 36 sailing,
-  37 pleasure craft, 50 pilot, 52 tug...). Map ranges → category + colour.
-- `Destination`, `Dimension` (A/B/C/D → length/beam), `MaximumStaticDraught`, `CallSign`, `ImoNumber`.
-
-### Merge & expire
-- Keep a `std::map<uint32_t, Ship>` (or vector) keyed by MMSI. PositionReport updates pose;
-  ShipStaticData fills in name/type/destination. Stamp `lastSeen` on every message.
-- **Expire** vessels not seen in ~**10–15 min** (ships report less often than planes — moving vessels
-  every 2-10 s, anchored every 3 min). Don't drop too aggressively.
-- Cap the list (e.g. 100) to protect RAM in busy harbours, like the ADS-B `ADSB_MAX_AIRCRAFT` cap.
-
-### Coverage & etiquette
-- aisstream aggregates **terrestrial** receivers → great near coasts, ports, busy straits and
-  navigable rivers; sparse/none in open ocean. Set the default home somewhere coastal for the demo.
-- Free tier / **non-commercial** — exactly this project. Be polite, identify honestly, reconnect with
-  backoff (don't hammer on errors). Read aisstream's terms before publishing.
+### Coverage (measured)
+- 3 Dec: around Dénia every vessel came from AISHub or aisstream; the nearest volunteer
+  receiver was ~110 nm away. Details in [research/fuentes-ais-2027.md](research/fuentes-ais-2027.md).
+- 7 Dec, 60 s each: Dénia ±15 nm 0 vessels heard; ±60 nm 344 vessels (all named);
+  Barcelona ±15 nm 249 vessels; in an earlier minute there, 240 of 583 messages came from one volunteer receiver.
+- Open Waters stops serving AISHub by about 15 Dec 2026
+  ([aiscast#318](https://github.com/openwatersio/aiscast/issues/318)), and aisstream closes on
+  31 Dec. After that, coverage is government feeds (Norway, Finland) and volunteers.
 
 ## Fallbacks / alternatives (future)
 - **Self-hosted AIS receiver:** RTL-SDR + `rtl_ais`, or a **dAISy HAT/USB**, produces NMEA 0183
@@ -98,9 +85,10 @@ Use **`MetaData.MMSI`** as the key (also in `Message.*.UserID`). `MetaData.latit
   device over TCP/serial. Best coverage for a specific harbour.
 - **MarineTraffic / VesselFinder APIs** — mostly **paid**; avoid for a free hobby device.
 - **AISHub** — free but requires you to **contribute your own feed** to gain access.
+- **Pelyr** — free non-commercial key per user; asked on 3 Dec about coverage after 1 Jan, no answer yet.
 
 ## NMEA AIS note (if you go the local-receiver route)
 Raw AIS is NMEA `!AIVDM` sentences with a 6-bit ASCII-armoured payload that must be **bit-unpacked**
 per message type (1/2/3 position, 5 static, 18/19 class B, 24 static B). A library like
-`AIS-catcher` (host) or a small on-device decoder handles this. The **aisstream JSON path avoids all
-of this** — prefer it for v1.
+`AIS-catcher` (host) or a small on-device decoder handles this. Both of our sources already
+deliver decoded JSON, so the device never sees NMEA.
