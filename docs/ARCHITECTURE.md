@@ -1,13 +1,13 @@
 # Architecture
 
 Mirrors Capsule Radar (aircraft), with the network layer swapped for `ais_client`: HTTP polling of a local
-AIS-catcher receiver, or a persistent WebSocket to aisstream (until 31 Dec 2026). See DATA_SOURCE.md.
+AIS-catcher receiver, or a persistent WebSocket to Open Waters AIS (no key). See DATA_SOURCE.md.
 
 The device reboots itself only when the internal heap stays too fragmented for a TLS handshake, at most once an
-hour. A feed that is down or not configured never reboots it. aisstream retries go from 2 s to 30 s to 5 min.
+hour. A feed that is down or not configured never reboots it. WebSocket retries go from 2 s to 30 s to 5 min.
 
 ## Tasks / cores
-- **Core 0 — `ais_task`:** WiFi keepalive; open and **maintain the WSS WebSocket** to aisstream;
+- **Core 0 — `ais_task`:** WiFi keepalive; open and **maintain the WSS WebSocket** to Open Waters (or poll the receiver);
   send the subscription on (re)connect; on each frame, parse the AIS JSON and update the shared
   `std::vector<Ship>` (or `std::map<mmsi,Ship>`) under a FreeRTOS mutex; expire stale vessels;
   reconnect with backoff on close/error. **No drawing here.**
@@ -52,7 +52,8 @@ aircraft `AcDraw`.
 - **Coastline map:** copy `tools/gen_coastline.py` output — land context matters even more for ships.
 
 ## Web config / settings (adapt main.cpp from Capsule Radar)
-- Captive portal (WiFiManager) for WiFi **+ the aisstream API key** (store in NVS, never commit).
+- Captive portal (WiFiManager) for WiFi **+ the optional AIS-catcher receiver address and key** (NVS, never committed).
+  No receiver: Open Waters, which needs no key.
 - Web page: home lat/lon (+ map picker), range (nm), colour mode (status/type), theme, brightness,
   sound, time zone (reuse Capsule Radar's auto-detect), OTA. Same NVS `Preferences` pattern.
 

@@ -318,8 +318,8 @@ static void handleRoot() {
     snprintf(feed, FEEDSZ,
         "<p style='font-size:13px;margin:0 0 4px'>Status: <b>%s</b></p>"
         "<label>Source</label><select name=source onchange='fs(this.value)'>"
-        "<option value=0%s>Open Waters (online, nothing to set up)</option>"
-        "<option value=1%s>My own receiver (AIS-catcher)</option></select>"
+        "<option value=1%s>My own receiver (AIS-catcher)</option>"
+        "<option value=0%s>Open Waters (online, nothing to set up)</option></select>"
         "<div id=s1%s><label>Receiver address</label>"
         "<input name=rxaddr value='%s' maxlength=80 placeholder='192.168.1.50:8119' autocapitalize=off autocorrect=off>"
         "<div class=h>The computer running AIS-catcher 0.71 or newer, on this network, with its API switched on. "
@@ -327,10 +327,10 @@ static void handleRoot() {
         "<label>Receiver key &mdash; if it asks for one</label>"
         "<input name=rxkey type=password autocomplete=off maxlength=128 placeholder='%s'>%s</div>"
         "<div id=s0%s><div class=h>Free AIS data from "
-        "<a href='https://openwaters.io/ais/' target=_blank style='color:#9affc8'>Open Waters</a>, shared by "
-        "receivers on the coast. Few ships near you? There may be no receiver in range: your own "
-        "AIS-catcher fills the gap.</div></div>",
-        g_ais.stateText(), rx ? "" : " selected", rx ? " selected" : "",
+        "<a href='https://openwaters.io/ais/' target=_blank style='color:#9affc8'>Open Waters</a>. Good in Norway, "
+        "Finland and near its volunteer receivers; elsewhere there may be few ships or none. Your own receiver "
+        "always works.</div></div>",
+        g_ais.stateText(), rx ? " selected" : "", rx ? "" : " selected",
         rx ? "" : " hidden", g_feed.rxAddress.c_str(),
         g_feed.rxKey.length() ? "saved - leave empty to keep it" : "none",
         g_feed.rxKey.length() ? "<label><input type=checkbox class=ck name=rxkeydel value=1>Forget the saved key</label>" : "",
@@ -658,8 +658,9 @@ void setup() {
     g_wm.setConfigPortalBlocking(false);
     g_wm.setTitle("Capsule Radar Marine");
     static WiFiManagerParameter feedHint(
-        "<p style='font-size:13px;margin:8px 0 0'><b>Ship data</b> comes from Open Waters, online, with nothing "
-        "to set up. If you run your own AIS-catcher receiver, enter it here or later at capsule-marine.local.</p>");
+        "<p style='font-size:13px;margin:8px 0 0'><b>Ship data.</b> If you run your own AIS-catcher receiver, "
+        "enter it here or later at capsule-marine.local. Without one, the radar uses Open Waters online: good "
+        "in Norway, Finland and near its volunteers, sparse elsewhere.</p>");
     g_wm.addParameter(&feedHint);
     g_rxAddrParam = new WiFiManagerParameter("rxaddr", "AIS-catcher receiver, e.g. 192.168.1.50:8119", g_feed.rxAddress.c_str(), 80);
     g_rxKeyParam  = new WiFiManagerParameter("rxkey",  "Receiver key (if it asks for one)", "", 128);

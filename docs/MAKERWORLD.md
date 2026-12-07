@@ -39,7 +39,7 @@ Each part prints in a **single colour**, so any printer works (I used a black ca
 - **3× M2 × 6 mm screws** to fasten the screen/board to the bezel ring.
 - The Waveshare **speaker** (MX1.25) for alert sounds (optional).
 - The tilt pivot uses **printed pins** — no hardware there.
-- A **free [aisstream.io](https://aisstream.io) API key** (non-commercial) for the live feed.
+- **Ship data:** your own AIS receiver (RTL-SDR or dAISy + [AIS-catcher](https://docs.aiscatcher.org/)) for the best coverage. Without one the radar uses **[Open Waters AIS](https://openwaters.io/ais/)** online, no key needed: good in Norway, Finland and near its volunteer receivers, sparse elsewhere. **Check your area on [openwaters.io/ais](https://openwaters.io/ais/) first.**
 
 #### 🔩 Assembly (easy — no tools)
 1. Press-fit the **6 magnets** into the case and back cover.
@@ -50,13 +50,12 @@ Each part prints in a **single colour**, so any printer works (I used a black ca
 6. **Flash & set up** (next).
 
 #### ⚡ Flash & set up — no toolchain
-1. **Get a free AIS API key** at **[aisstream.io](https://aisstream.io)** → sign up → **Create API Key** (free, non-commercial, no credit card).
-2. Open the **browser web-flasher** (Chrome/Edge), plug the board in, click **Install**:
+1. Open the **browser web-flasher** (Chrome/Edge), plug the board in, click **Install**:
    👉 **https://socquique.github.io/capsule-radar-ais/**
-3. Join the **`CapsuleMarine-Setup`** WiFi from your phone and enter your WiFi, your **aisstream API key**, and your home location.
-4. Fine-tune anything later at `http://capsule-marine.local/`.
+2. Join the **`CapsuleMarine-Setup`** WiFi from your phone and enter your WiFi and, if you have one, your receiver's address.
+3. Set your home location and fine-tune anything at `http://capsule-marine.local/`.
 
-> 🔑 **A free aisstream.io API key is required** — it's what feeds the live ship data into the radar. One minute to create, no card needed.
+> 📡 **No receiver?** The radar uses Open Waters, no account or key. Where it has no coverage the scope stays empty: a receiver of your own fixes that.
 
 #### 🔁 Same screen? Build my other gadgets too
 This runs on the **Waveshare ESP32-S3-Touch-AMOLED-1.75**. If you already have that screen, you can print + flash these too — one board, three desk toys:
@@ -70,7 +69,7 @@ This runs on the **Waveshare ESP32-S3-Touch-AMOLED-1.75**. If you already have t
 MIT-licensed firmware: **https://github.com/socquique/capsule-radar-ais** — PRs, themes & remixes welcome. Built with PlatformIO + LVGL + arduinoWebSockets.
 
 #### 📝 Notes
-Educational / **non-commercial** project. AIS data via **aisstream.io** (free tier — respect their terms); a self-hosted RTL-SDR / dAISy receiver works as a fully local alternative. Coverage is best near coasts, ports and busy waterways.
+Educational / **non-commercial** project. AIS data from your own RTL-SDR / dAISy receiver (fully local), or from **Open Waters AIS** (free for personal use, credited on screen). Coverage is best near coasts, ports and busy waterways.
 
 **Tags:** `ESP32` `ESP32-S3` `AIS` `radar` `marine` `boat` `ship-tracker` `AMOLED` `Waveshare` `desk-gadget` `LVGL` `nautical` `no-AMS`
 
@@ -109,7 +108,7 @@ Cada pieza se imprime a **un solo color**, así que vale cualquier impresora (yo
 - **3 tornillos M2 × 6 mm** para fijar la pantalla/placa al aro del bisel.
 - El **altavoz** Waveshare (MX1.25) para los avisos (opcional).
 - El pivote del soporte usa **pasadores impresos** — ahí no hay tornillería.
-- Una **API key gratuita de [aisstream.io](https://aisstream.io)** (no comercial) para el feed.
+- **Datos de barcos:** tu propio receptor AIS (RTL-SDR o dAISy + [AIS-catcher](https://docs.aiscatcher.org/)) para la mejor cobertura. Sin él, el radar usa **[Open Waters AIS](https://openwaters.io/ais/)** por internet, sin clave: buena en Noruega, Finlandia y cerca de sus receptores voluntarios, escasa en otros sitios. **Mira tu zona en [openwaters.io/ais](https://openwaters.io/ais/) antes.**
 
 #### 🔩 Montaje (fácil — sin herramientas)
 1. Mete a presión los **6 imanes** en la carcasa y la tapa.
@@ -120,13 +119,12 @@ Cada pieza se imprime a **un solo color**, así que vale cualquier impresora (yo
 6. **Flashea y configura** (abajo).
 
 #### ⚡ Flasheo y configuración — sin toolchain
-1. **Consigue una API key gratuita** en **[aisstream.io](https://aisstream.io)** → regístrate → **Create API Key** (gratis, no comercial, sin tarjeta).
-2. Abre el **flasher web** (Chrome/Edge), enchufa la placa y pulsa **Install**:
+1. Abre el **flasher web** (Chrome/Edge), enchufa la placa y pulsa **Install**:
    👉 **https://socquique.github.io/capsule-radar-ais/**
-3. Únete al WiFi **`CapsuleMarine-Setup`** desde el móvil e introduce tu WiFi, tu **API key de aisstream** y tu ubicación.
-4. Ajusta lo demás en `http://capsule-marine.local/`.
+2. Únete al WiFi **`CapsuleMarine-Setup`** desde el móvil e introduce tu WiFi y, si tienes, la dirección de tu receptor.
+3. Pon tu ubicación y ajusta lo demás en `http://capsule-marine.local/`.
 
-> 🔑 **Necesitas una API key gratuita de aisstream.io** — es lo que alimenta los datos de barcos en vivo del radar. Se crea en un minuto, sin tarjeta.
+> 📡 **¿Sin receptor?** El radar usa Open Waters, sin cuenta ni clave. Donde no tiene cobertura el radar se queda vacío: un receptor propio lo arregla.
 
 #### 🔁 ¿Misma pantalla? Monta también mis otros gadgets
 Funciona sobre la **Waveshare ESP32-S3-Touch-AMOLED-1.75**. Si ya tienes esa pantalla, puedes imprimir + flashear estos también — una placa, tres juguetes de escritorio:
@@ -140,6 +138,6 @@ Funciona sobre la **Waveshare ESP32-S3-Touch-AMOLED-1.75**. Si ya tienes esa pan
 Firmware con licencia MIT: **https://github.com/socquique/capsule-radar-ais** — PRs, temas y remixes bienvenidos. Hecho con PlatformIO + LVGL + arduinoWebSockets.
 
 #### 📝 Notas
-Proyecto educativo / **no comercial**. Datos AIS vía **aisstream.io** (capa gratuita — respeta sus términos); un receptor propio RTL-SDR / dAISy funciona como alternativa totalmente local. La cobertura es mejor cerca de costas, puertos y vías navegables concurridas.
+Proyecto educativo / **no comercial**. Datos AIS de tu propio receptor RTL-SDR / dAISy (totalmente local), o de **Open Waters AIS** (gratis para uso personal, citado en pantalla). La cobertura es mejor cerca de costas, puertos y vías navegables concurridas.
 
 **Etiquetas:** `ESP32` `ESP32-S3` `AIS` `radar` `marine` `barcos` `AMOLED` `Waveshare` `gadget` `LVGL` `nautico` `sin-AMS`
