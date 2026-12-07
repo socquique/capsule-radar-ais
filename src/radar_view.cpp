@@ -894,7 +894,7 @@ void update(const std::vector<Ship> &ships, const RadarSettings &s) {
     // nearest first (the blips + the list); cap to keep work bounded
     std::sort(out.begin(), out.end(),
               [](const ShipDraw &a, const ShipDraw &b) { return a.distNm < b.distNm; });
-    if (out.size() > 20) out.resize(20);
+    if (out.size() > (size_t)RADAR_MAX_DRAWN) out.resize(RADAR_MAX_DRAWN);
 
     if (++s_flowRedrawCtr >= FLOW_REDRAW_EVERY) {
         s_flowRedrawCtr = 0;

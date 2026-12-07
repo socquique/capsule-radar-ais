@@ -22,6 +22,9 @@ static const float RANGE_STEPS_NM[] = {2.0f, 5.0f, 10.0f, 20.0f, 40.0f};
 // slowly, so expire gently — don't drop a vessel that simply went quiet at anchor.
 #define SHIP_STALE_MS       (12 * 60 * 1000)   // drop vessels not seen in ~12 min
 #define AIS_MAX_SHIPS       100                // hard cap parsed/kept (protect RAM in busy harbours)
+#ifndef RADAR_MAX_DRAWN
+#define RADAR_MAX_DRAWN     60                 // nearest vessels drawn on the scope and in the list (was 20; +8% loop time on a 1.75)
+#endif
 
 // Colour mode: 0 = by navigation status (under way / anchored / moored / fishing / sailing),
 // 1 = by ship type category (cargo / tanker / passenger / fishing / sailing / service / other).

@@ -720,7 +720,13 @@ void setup() {
     Serial.println("setup done");
 }
 
+#ifdef PERF_LOG
+static uint32_t s_perfUpdUs = 0, s_perfLoopMaxUs = 0, s_perfSlow = 0, s_perfLoops = 0, s_perfSumUs = 0;
+#endif
 void loop() {
+#ifdef PERF_LOG
+    const uint32_t perfT0 = micros();
+#endif
     display::loop();
     g_wm.process();
     g_web.handleClient();
@@ -743,8 +749,14 @@ void loop() {
     if (millis() - lastSnap > 1000) {            // ships move slowly: 1 Hz render cadence is plenty
         lastSnap = millis();
         g_ais.snapshot(g_snap);                  // copies + expires under the mutex
+#ifdef PERF_LOG
+        const uint32_t u0 = micros();
+#endif
         radar::update(g_snap, g_settings);
         ui_on_data_updated();
+#ifdef PERF_LOG
+        s_perfUpdUs = micros() - u0 > s_perfUpdUs ? micros() - u0 : s_perfUpdUs;
+#endif
         checkAudioEvents();
     }
 
@@ -813,4 +825,21 @@ void loop() {
     }
 
     delay(5);
+#ifdef PERF_LOG
+    {   // timing of this loop pass: LVGL render + 1 Hz data update (PERF_LOG builds only)
+        const uint32_t us = micros() - perfT0;
+        s_perfLoops++; s_perfSumUs += us;
+        if (us > s_perfLoopMaxUs) s_perfLoopMaxUs = us;
+        if (us > 50000) s_perfSlow++;
+        static uint32_t last = 0;
+        if (millis() - last > 5000) {
+            last = millis();
+            Serial.printf("[perf] drawn %d | loop avg %lu us max %lu us, >50 ms %lu of %lu | update max %lu us\n",
+                          radar::count(), (unsigned long)(s_perfSumUs / (s_perfLoops ? s_perfLoops : 1)),
+                          (unsigned long)s_perfLoopMaxUs, (unsigned long)s_perfSlow, (unsigned long)s_perfLoops,
+                          (unsigned long)s_perfUpdUs);
+            s_perfLoopMaxUs = s_perfSlow = s_perfLoops = s_perfSumUs = s_perfUpdUs = 0;
+        }
+    }
+#endif
 }
